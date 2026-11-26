@@ -47,13 +47,14 @@ export async function load() {
   const BY_ID = {}, NUMIX = {}, OPS_OF = {};
   DOCS.forEach((d, i) => {
     d.i = i; d.fst = fold(d.st.join(' | ')); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
+    d.themes = (d.th || []).map(([t, n]) => ({ name: (data.themes || [])[t][0], para: n })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
     const [a, b] = d.name.split(' v '); d.appTok = nameTokens(a || ''); d.respFold = fold(b || '');
     BY_ID[d.id] = d;
     if (d.dec) (OPS_OF[d.dec] = OPS_OF[d.dec] || []).push(i);
     if (!d.mt) d.num.replace(/^(App\. Nos?\.|Communications?)\s*/, '').split(/,\s*/).forEach((n) => { if (n) (NUMIX[n] = NUMIX[n] || []).push(i); });
   });
   DOCS.forEach((d) => { d.ncb = (d.cb || []).length; d.fct = fold((d.ct || []).map(([b]) => DOCS[b].num + ' ' + DOCS[b].name).join(' | ')); });
-  Object.assign(C, { DOCS, HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
+  Object.assign(C, { DOCS, THEMES: data.themes || [], HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
   return C;
 }
 
@@ -84,7 +85,7 @@ function makeTerm(raw, phrase) {
   return { raw, phrase: phrase || words.length > 1, re: new RegExp(pat, 'g') };
 }
 export function parse(q) {
-  const out = { clauses: [], nots: [], art: [], viol: [], nonviol: [], alleged: [], state: [], cases: [], judges: [], cites: [], years: null, body: null, notes: [] };
+  const out = { clauses: [], nots: [], art: [], viol: [], nonviol: [], alleged: [], state: [], cases: [], judges: [], cites: [], themes: [], years: null, body: null, notes: [] };
   const re = /(-)?(?:([a-z]+):)?(?:"([^"]*)"?|([^\s"]+))/gi;
   let m, orNext = false, notNext = false;
   while ((m = re.exec(q))) {
@@ -106,6 +107,10 @@ export function parse(q) {
       if (field === 'case') { out.cases.push(fold(v)); continue; }
       if (field === 'judge') { out.judges.push(fold(v)); continue; }
       if (field === 'cites') { out.cites.push(fold(v)); continue; }
+      if (field === 'theme') {
+        const f = fold(v); if (!(C.THEMES || []).some(([n]) => fold(n).includes(f))) out.notes.push(`theme:${v} matches no theme`);
+        out.themes.push(f); continue;
+      }
       if (field === 'year') {
         const y = /^(\d{4})(?:\s*[-–]\s*(\d{4}))?$/.exec(v);
         if (!y) { out.notes.push(`year:${v} not understood, use year:2019 or year:2015-2020`); continue; }
@@ -124,7 +129,7 @@ export function parse(q) {
 }
 
 /* ---------- filters and search ---------- */
-// F: { body, state, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, translations, lang }
+// F: { body, state, judge, theme, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, translations, lang }
 function docPass(d, F, P) {
   if (d.mt && !F.translations) return false;
   if (F.body && d.b !== F.body) return false;
@@ -133,6 +138,7 @@ function docPass(d, F, P) {
   if (F.lang && d.lang !== F.lang) return false;
   if (F.state && !d.fst.includes(fold(F.state))) return false;
   if (F.judge && !d.fau.includes(fold(F.judge))) return false;
+  if (F.theme && !d.fth.includes(fold(F.theme))) return false;
   if (F.year_from && (!d.y || d.y < F.year_from)) return false;
   if (F.year_to && (!d.y || d.y > F.year_to)) return false;
   const art = F.article ? artCode(F.article) : null;
@@ -145,6 +151,7 @@ function docPass(d, F, P) {
   for (const c of P.cases) if (!d.fnum.includes(c)) return false;
   for (const j of P.judges) if (!d.fau.includes(j)) return false;
   for (const c of P.cites) if (!d.fct.includes(c)) return false;
+  for (const t of P.themes) if (!d.fth.includes(t)) return false;
   for (const g of P.viol) if (!g.every((c) => d.v.includes(c))) return false;
   for (const g of P.nonviol) if (!g.every((c) => d.nv.includes(c))) return false;
   for (const g of P.art) if (!g.every((c) => d.codes.has(c))) return false;

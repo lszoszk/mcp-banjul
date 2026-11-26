@@ -23,7 +23,8 @@ const SOURCE_NOTE =
   "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
 
 function metaLine(d) {
-  return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null, d.lang === 'fr' && !d.mt ? 'in French' : null,
+  return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null,
+    d.themes && d.themes.length ? 'themes: ' + d.themes.map((t) => t.name).join(', ') : null, d.lang === 'fr' && !d.mt ? 'in French' : null,
     d.mt ? 'UNOFFICIAL MACHINE TRANSLATION from the French' : null].filter(Boolean).join(' · ');
 }
 function findingsLine(d) {
@@ -40,6 +41,7 @@ function findingsLine(d) {
 const filterSchema = {
   body: z.enum(['Commission', 'Court']).optional().describe('Only the African Commission or only the African Court.'),
   state: z.string().optional().describe('Respondent State, e.g. Tanzania, Kenya, "Côte d\'Ivoire".'),
+  theme: z.string().optional().describe('Decisions with a theme (substring of its name), e.g. "death penalty", "indigenous", "exhaustion of local remedies"; banjul_facets lists the themes. Themes were read by a language model from each decision (with a verified quotation) or follow from an article found violated: a research aid.'),
   judge: z.string().optional().describe('Separate opinions and declarations by a judge of the Court (surname), e.g. "Ben Achour", "Niyungeko", "Bensaoula".'),
   year_from: z.number().int().optional(),
   year_to: z.number().int().optional(),
@@ -52,7 +54,7 @@ const filterSchema = {
   include_translations: z.boolean().default(false).describe('Include the unofficial English machine translations of the 47 French-only Commission decisions.'),
 };
 const toFilter = (a) => ({
-  body: a.body, state: a.state, judge: a.judge, year_from: a.year_from, year_to: a.year_to, types: a.type, article: a.article, finding: a.finding || 'any',
+  body: a.body, state: a.state, judge: a.judge, theme: a.theme, year_from: a.year_from, year_to: a.year_to, types: a.type, article: a.article, finding: a.finding || 'any',
   operative_only: a.operative_only, opinions: a.include_opinions !== false, decisions: true, soft: a.include_soft_law !== false, translations: !!a.include_translations,
 });
 
@@ -62,7 +64,7 @@ export function buildServer() {
   server.registerTool('banjul_search', {
     title: 'Search the African Commission and Court (paragraph level)',
     description: SOURCE_NOTE +
-      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word; prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya, case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), year:2015-2020, body:court. Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
+      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word; prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya, case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court. Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
     inputSchema: {
       query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola.'),
       group: z.enum(['decision', 'paragraph']).default('paragraph').describe('paragraph = best paragraphs across decisions; decision = one entry per decision with its best paragraphs.'),
@@ -201,6 +203,7 @@ export function buildServer() {
         '', 'article (decisions with a finding; Charter unless named): ' + cnt((d) => [...d.codes]).map(([k, n]) => `${k.replace(/^Charter /, '')} (${n})`).join(', '),
         '', 'most cited (decisions citing them): ' + docs.filter((d) => d.ncb && d.kind !== 'soft').sort((a, b) => b.ncb - a.ncb).slice(0, 15).map((d) => `${d.name}, ${d.t.toLowerCase()}, ${d.y} [${d.id}] (${d.ncb})`).join('; '),
         '', "general comments and guidelines of the Commission (decisions citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
+        '', 'theme (decisions, read by a language model or following from an article found violated): ' + cnt((d) => (d.kind === 'decision' ? d.themes.map((t) => t.name) : [])).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'judge (separate opinions and declarations of the Court): ' + cnt((d) => (d.aus ? d.aus.split(' · ')[1].split(', ') : [])).map(([k, n]) => `${k} (${n})`).join(', '),
       ];
       return ok(L.join('\n'));

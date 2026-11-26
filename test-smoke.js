@@ -21,6 +21,8 @@ const calls = [
   ['banjul_search', { query: 'cites:"Luanda Guidelines" pre-trial detention', include_soft_law: false, limit: 1 }],
   ['banjul_search', { query: '"right to redress"', type: ['general comment'], limit: 1 }],
   ['banjul_get_decision', { doc_id: 'ACHPR-SL-z487fl99dgm', to_para: 2 }],
+  ['banjul_search', { query: 'theme:"death penalty" mandatory', limit: 1 }],
+  ['banjul_search', { query: '', theme: 'indigenous', body: 'Commission', limit: 2 }],
   ['banjul_check', { text: 'The Commission held that all rights "generate at least four levels of duties for a State that undertakes to adhere to a rights regime" (SERAC v Nigeria, Communication 155/96, para 44). See also Kenyan Citizens Forum v Kenya, Communication 999/19.' }],
 ];
 let failed = 0;
