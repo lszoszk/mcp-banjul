@@ -20,7 +20,7 @@ const pdf = (d, page) => d.url + (page ? `#page=${page}` : '');
 const where = (row) => (row[1] != null ? `para ${row[1]}` : `page ${row[2]}`);
 
 const SOURCE_NOTE =
-  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
+  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
 
 function metaLine(d) {
   return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null,
