@@ -129,11 +129,11 @@ export function parse(q) {
 }
 
 /* ---------- filters and search ---------- */
-// F: { body, state, judge, theme, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, translations, lang }
+// F: { body, state, judge, theme, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, co, translations, lang }
 function docPass(d, F, P) {
   if (d.mt && !F.translations) return false;
   if (F.body && d.b !== F.body) return false;
-  if (d.kind === 'opinion' ? !F.opinions : d.kind === 'soft' ? !F.soft : !F.decisions) return false;
+  if (d.kind === 'opinion' ? !F.opinions : d.kind === 'soft' ? !F.soft : d.kind === 'co' ? !F.co : !F.decisions) return false;
   if (F.types && F.types.length && !F.types.some((t) => fold(d.t).includes(fold(t)))) return false;
   if (F.lang && d.lang !== F.lang) return false;
   if (F.state && !d.fst.includes(fold(F.state))) return false;
@@ -204,6 +204,7 @@ export function citation(d, row) {
   const t0 = d.au || d.t, type = t0.charAt(0).toLowerCase() + t0.slice(1);  // a separate opinion: its kind and author
   const at = row ? (row[1] != null ? `, para ${row[1]}` : `, p ${row[2]}`) : '';
   if (d.kind === 'soft') return `${BODY.Commission}, ${d.name}${d.y ? ' (' + d.y + ')' : ''}${at}.`;  // general comment, guidelines
+  if (d.kind === 'co') return `${BODY.Commission}, ${d.name}${d.sess || d.y ? ' (' + [d.sess, d.y].filter(Boolean).join(', ') + ')' : ''}${at}.`;  // concluding observations
   const par = d.kind === 'opinion' && d.dec && C.BY_ID[d.dec];
   if (d.b === 'Court' && par) return `${d.name}, ${num}, ${BODY.Court}, ${par.t.charAt(0).toLowerCase() + par.t.slice(1)}${par.d ? ' of ' + dtext(par) : ''}, ${type}${at}.`;
   if (d.b === 'Court') return `${d.name}, ${num}, ${BODY.Court}, ${type}${d.d ? ' of ' + dtext(d) : ''}${at}.`;

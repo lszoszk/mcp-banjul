@@ -3,7 +3,7 @@
 Model Context Protocol server for **Banjul Researcher**
 (https://lszoszk.github.io/banjul-researcher/): paragraph-level search over the decisions of the African
 Commission on Human and Peoples' Rights and the judgments, rulings, orders, advisory opinions and separate opinions of the African
-Court on Human and Peoples' Rights, and the Commission's general comments and principles and guidelines (soft law),
+Court on Human and Peoples' Rights, the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports,
 with each paragraph's case name, communication or application number, date and paragraph number, plus a citation
 check.
 
@@ -15,7 +15,7 @@ and runs the same search, so an assistant and the website return the same result
 
 | Tool | Purpose |
 |---|---|
-| `banjul_search` | Paragraph-level full-text search: phrases, `OR`, `NOT`, `prefix*`, `violation:7`, `article:ICCPR-14`, `state:`, `case:`, `judge:`, `cites:`, `theme:`, `year:`, `body:`; sort by relevance, date or most cited; filters for body, State, theme, judge (separate opinions), years, kind of decision, article and finding, operative part only, separate opinions, general comments and guidelines, machine translations |
+| `banjul_search` | Paragraph-level full-text search: phrases, `OR`, `NOT`, `prefix*`, `violation:7`, `article:ICCPR-14`, `state:`, `case:`, `judge:`, `cites:`, `theme:`, `year:`, `body:`; sort by relevance, date or most cited; filters for body, State, theme, judge (separate opinions), years, kind of decision, article and finding, operative part only, separate opinions, general comments and guidelines, concluding observations, machine translations |
 | `banjul_get_decision` | Metadata, extracted findings, separate opinions, the decisions, general comments and guidelines it cites, the decisions that cite it, and the verbatim paragraphs of one decision, general comment or guidelines (by paragraph range or the operative part) |
 | `banjul_check` | Finds the citations of the Commission and the Court in a text and checks the number, the name, the pinpointed paragraph and the quotation |
 | `banjul_facets` | Corpus size and the values the filters accept, including the themes, the most cited decisions, the general comments and guidelines (with how many decisions cite them) and the judges who wrote separate opinions |

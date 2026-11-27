@@ -20,7 +20,7 @@ const pdf = (d, page) => d.url + (page ? `#page=${page}` : '');
 const where = (row) => (row[1] != null ? `para ${row[1]}` : `page ${row[2]}`);
 
 const SOURCE_NOTE =
-  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
+  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports, split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
 
 function metaLine(d) {
   return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null,
@@ -51,11 +51,12 @@ const filterSchema = {
   operative_only: z.boolean().default(false).describe('Search only the operative parts.'),
   include_opinions: z.boolean().default(true).describe('Include separate opinions of the Court.'),
   include_soft_law: z.boolean().default(true).describe("Include the Commission's general comments and principles and guidelines (soft law, e.g. the Robben Island and Luanda Guidelines)."),
+  include_concluding_observations: z.boolean().default(true).describe("Include the Commission's concluding observations and recommendations on State reports (Article 62); the state filter then means the reporting State."),
   include_translations: z.boolean().default(false).describe('Include the unofficial English machine translations of the 47 French-only Commission decisions.'),
 };
 const toFilter = (a) => ({
   body: a.body, state: a.state, judge: a.judge, theme: a.theme, year_from: a.year_from, year_to: a.year_to, types: a.type, article: a.article, finding: a.finding || 'any',
-  operative_only: a.operative_only, opinions: a.include_opinions !== false, decisions: true, soft: a.include_soft_law !== false, translations: !!a.include_translations,
+  operative_only: a.operative_only, opinions: a.include_opinions !== false, decisions: true, soft: a.include_soft_law !== false, co: a.include_concluding_observations !== false, translations: !!a.include_translations,
 });
 
 export function buildServer() {
@@ -109,7 +110,7 @@ export function buildServer() {
 
   server.registerTool('banjul_get_decision', {
     title: 'Get a decision: metadata, findings and verbatim paragraphs',
-    description: SOURCE_NOTE + 'Full record of one decision, general comment or guidelines by doc_id (from banjul_search): metadata, findings, separate opinions or the decision an opinion belongs to, the decisions, general comments and guidelines it cites and the decisions that cite it (with paragraphs), and the VERBATIM paragraphs, optionally a range of paragraph numbers or the operative part only. Long decisions are returned in pages of at most 80 paragraphs: use from_para.',
+    description: SOURCE_NOTE + 'Full record of one decision, general comment, guidelines or concluding observations by doc_id (from banjul_search): metadata, findings, separate opinions or the decision an opinion belongs to, the decisions, general comments and guidelines it cites and the decisions that cite it (with paragraphs), and the VERBATIM paragraphs, optionally a range of paragraph numbers or the operative part only. Long decisions are returned in pages of at most 80 paragraphs: use from_para.',
     inputSchema: {
       doc_id: z.string().describe('e.g. AfCHPR-D604 or ACHPR-ohebxf4guq-0'),
       from_para: z.number().int().optional().describe('First paragraph number to return.'),
