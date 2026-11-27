@@ -31,7 +31,8 @@ export const fold = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const dtext = (d) => d.d ? `${+d.d.slice(8, 10)} ${MONTHS[+d.d.slice(5, 7) - 1]} ${d.d.slice(0, 4)}` : (d.y ? String(d.y) : '');
-export const BODY = { Court: "African Court on Human and Peoples' Rights", Commission: "African Commission on Human and Peoples' Rights" };
+export const BODY = { Court: "African Court on Human and Peoples' Rights", Commission: "African Commission on Human and Peoples' Rights",
+  Committee: 'African Committee of Experts on the Rights and Welfare of the Child' };
 
 const STOPN = new Set('and of the for on behalf de des du la le et others other another v republic united federal democratic kingdom state'.split(' '));
 const nameTokens = (s) => fold(s).replace(/\([^)]*\)/g, (m) => ' ' + m.slice(1, -1) + ' ').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOPN.has(w));
@@ -116,7 +117,7 @@ export function parse(q) {
         if (!y) { out.notes.push(`year:${v} not understood, use year:2019 or year:2015-2020`); continue; }
         const a = +y[1], b = y[2] ? +y[2] : a; out.years = [Math.min(a, b), Math.max(a, b)]; continue;
       }
-      if (field === 'body') { out.body = /^c(om|omm)/i.test(v) ? 'Commission' : /^c/i.test(v) ? 'Court' : null; continue; }
+      if (field === 'body') { out.body = /^(acerwc|committee|comt)/i.test(v) ? 'Committee' : /^c(om|omm)/i.test(v) ? 'Commission' : /^c/i.test(v) ? 'Court' : null; continue; }
       out.notes.push(`${field}: is not an operator, left out`); continue;
     }
     const t = makeTerm(field ? `${field}:${val}` : val, phrase);
@@ -203,12 +204,12 @@ export function citation(d, row) {
   const num = d.num.replace('App. Nos.', 'App Nos').replace('App. No.', 'App No');
   const t0 = d.au || d.t, type = t0.charAt(0).toLowerCase() + t0.slice(1);  // a separate opinion: its kind and author
   const at = row ? (row[1] != null ? `, para ${row[1]}` : `, p ${row[2]}`) : '';
-  if (d.kind === 'soft') return `${BODY.Commission}, ${d.name}${d.y ? ' (' + d.y + ')' : ''}${at}.`;  // general comment, guidelines
+  if (d.kind === 'soft') return `${BODY[d.b]}, ${d.name}${d.y ? ' (' + d.y + ')' : ''}${at}.`;  // general comment, guidelines
   if (d.kind === 'co') return `${BODY.Commission}, ${d.name}${d.sess || d.y ? ' (' + [d.sess, d.y].filter(Boolean).join(', ') + ')' : ''}${at}.`;  // concluding observations
   const par = d.kind === 'opinion' && d.dec && C.BY_ID[d.dec];
   if (d.b === 'Court' && par) return `${d.name}, ${num}, ${BODY.Court}, ${par.t.charAt(0).toLowerCase() + par.t.slice(1)}${par.d ? ' of ' + dtext(par) : ''}, ${type}${at}.`;
   if (d.b === 'Court') return `${d.name}, ${num}, ${BODY.Court}, ${type}${d.d ? ' of ' + dtext(d) : ''}${at}.`;
-  return `${d.name}, ${num}, ${BODY.Commission}, ${type}${d.y ? ' (' + d.y + ')' : ''}${at}${d.mt ? ' (unofficial machine translation from the French)' : ''}.`;
+  return `${d.name}, ${num}, ${BODY[d.b]}, ${type}${d.y ? ' (' + d.y + ')' : ''}${at}${d.mt ? ' (unofficial machine translation from the French)' : ''}.`;
 }
 
 /* ---------- citation check (as on the website) ---------- */

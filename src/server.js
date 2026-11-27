@@ -20,7 +20,7 @@ const pdf = (d, page) => d.url + (page ? `#page=${page}` : '');
 const where = (row) => (row[1] != null ? `para ${row[1]}` : `page ${row[2]}`);
 
 const SOURCE_NOTE =
-  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports, split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
+  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports, and the decisions and general comments of the African Committee of Experts on the Rights and Welfare of the Child (ACERWC, from its website), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
 
 function metaLine(d) {
   return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null,
@@ -39,7 +39,7 @@ function findingsLine(d) {
 }
 
 const filterSchema = {
-  body: z.enum(['Commission', 'Court']).optional().describe('Only the African Commission or only the African Court.'),
+  body: z.enum(['Commission', 'Court', 'Committee']).optional().describe('Only the African Commission, only the African Court, or only the African Committee of Experts on the Rights and Welfare of the Child (Committee, ACERWC).'),
   state: z.string().optional().describe('Respondent State, e.g. Tanzania, Kenya, "Côte d\'Ivoire".'),
   theme: z.string().optional().describe('Decisions with a theme (substring of its name), e.g. "death penalty", "indigenous", "exhaustion of local remedies"; banjul_facets lists the themes. Themes were read by a language model from each decision (with a verified quotation) or follow from an article found violated: a research aid.'),
   judge: z.string().optional().describe('Separate opinions and declarations by a judge of the Court (surname), e.g. "Ben Achour", "Niyungeko", "Bensaoula".'),
@@ -65,7 +65,7 @@ export function buildServer() {
   server.registerTool('banjul_search', {
     title: 'Search the African Commission and Court (paragraph level)',
     description: SOURCE_NOTE +
-      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word; prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya, case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court. Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
+      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word; prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya, case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
     inputSchema: {
       query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola.'),
       group: z.enum(['decision', 'paragraph']).default('paragraph').describe('paragraph = best paragraphs across decisions; decision = one entry per decision with its best paragraphs.'),

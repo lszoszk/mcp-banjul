@@ -23,6 +23,7 @@ const calls = [
   ['banjul_get_decision', { doc_id: 'ACHPR-SL-z487fl99dgm', to_para: 2 }],
   ['banjul_search', { query: 'theme:"death penalty" mandatory', limit: 1 }],
   ['banjul_search', { query: '"female genital mutilation"', state: 'Egypt', type: ['concluding'], limit: 1 }],
+  ['banjul_search', { query: 'talibes', body: 'Committee', limit: 1 }],
   ['banjul_search', { query: '', theme: 'indigenous', body: 'Commission', limit: 2 }],
   ['banjul_check', { text: 'The Commission held that all rights "generate at least four levels of duties for a State that undertakes to adhere to a rights regime" (SERAC v Nigeria, Communication 155/96, para 44). See also Kenyan Citizens Forum v Kenya, Communication 999/19.' }],
 ];
