@@ -17,10 +17,11 @@ const ok = (text) => ({ content: [{ type: 'text', text }] });
 const errResult = (text) => ({ content: [{ type: 'text', text }], isError: true });
 const app = (d) => `${DATA_BASE}#doc-${d.id}`;
 const pdf = (d, page) => d.url + (page ? `#page=${page}` : '');
-const where = (row) => (row[1] != null ? `para ${row[1]}` : `page ${row[2]}`);
+// a resolution's paragraphs come from a web page (page 0): its part, preamble or operative, stands for the page
+const where = (row) => (row[1] != null ? `para ${row[1]}` : row[2] === 0 ? (C.HEADS[row[3]] === 'Operative part' ? 'operative part' : 'preamble') : `page ${row[2]}`);
 
 const SOURCE_NOTE =
-  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports, and the decisions and general comments of the African Committee of Experts on the Rights and Welfare of the Child (ACERWC, from its website), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
+  "Corpus: decisions of the African Commission on Human and Peoples' Rights (from its library) and English judgments, rulings, orders, advisory opinions and separate opinions of the African Court on Human and Peoples' Rights (from AJUDATA), plus the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports and resolutions, and the decisions and general comments of the African Committee of Experts on the Rights and Welfare of the Child (ACERWC, from its website), split into their numbered paragraphs. Scanned decisions were read by OCR: check the PDF before quoting. ";
 
 function metaLine(d) {
   return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null,
@@ -52,11 +53,12 @@ const filterSchema = {
   include_opinions: z.boolean().default(true).describe('Include separate opinions of the Court.'),
   include_soft_law: z.boolean().default(true).describe("Include the Commission's general comments and principles and guidelines (soft law, e.g. the Robben Island and Luanda Guidelines)."),
   include_concluding_observations: z.boolean().default(true).describe("Include the Commission's concluding observations and recommendations on State reports (Article 62); the state filter then means the reporting State."),
+  resolutions: z.enum(['substantive', 'all', 'none']).default('substantive').describe("The Commission's resolutions: 'substantive' (thematic, country and those adopting an instrument), 'all' (also the institutional ones: mandates, deadlines, studies) or 'none'. Resolutions are soft law and weigh less than decisions, general comments and guidelines."),
   include_translations: z.boolean().default(false).describe('Include the unofficial English machine translations of the documents published only in French (decisions and concluding observations of the Commission, decisions of the ACERWC); quote the French original.'),
 };
 const toFilter = (a) => ({
   body: a.body, state: a.state, judge: a.judge, theme: a.theme, year_from: a.year_from, year_to: a.year_to, types: a.type, article: a.article, finding: a.finding || 'any',
-  operative_only: a.operative_only, opinions: a.include_opinions !== false, decisions: true, soft: a.include_soft_law !== false, co: a.include_concluding_observations !== false, translations: !!a.include_translations,
+  operative_only: a.operative_only, opinions: a.include_opinions !== false, decisions: true, soft: a.include_soft_law !== false, co: a.include_concluding_observations !== false, resolutions: a.resolutions || 'substantive', translations: !!a.include_translations,
 });
 
 export function buildServer() {
@@ -101,7 +103,7 @@ export function buildServer() {
           const row = C.PARAS[h.i], head = C.HEADS[row[3]];
           L.push(`— ${where(row)}${head ? ` [section: ${head}]` : ''}${d.op >= 0 && h.i >= d.s + d.op ? ' [operative part]' : ''}: ${row[4]}`);
         }
-        L.push(`[doc_id: ${d.id} · PDF page ${C.PARAS[hs[0].i][2]}: ${pdf(d, C.PARAS[hs[0].i][2])} · ${app(d)}]`, '');
+        L.push(`[doc_id: ${d.id} · ${C.PARAS[hs[0].i][2] === 0 ? `web page: ${d.url}` : `PDF page ${C.PARAS[hs[0].i][2]}: ${pdf(d, C.PARAS[hs[0].i][2])}`} · ${app(d)}]`, '');
       });
       if (!list.length) L.push('No paragraph matches. Drop a word, use OR or a prefix*, or widen the filters.');
       return ok(L.join('\n'));
@@ -132,9 +134,10 @@ export function buildServer() {
       if (ops.length) L.push(`Separate opinions: ${ops.map((o) => `${o.au || o.t} (doc_id ${o.id})`).join('; ')}`);
       const lab = (o, k) => { const row = C.PARAS[o.s + k]; return row ? (row[1] != null ? `para ${row[1]}` : `p. ${row[2]}`) : ''; };
       const short = (o) => `${o.name}, ${o.t.toLowerCase()}${o.y ? ', ' + o.y : ''} (doc_id ${o.id})`;
-      const cd = (d.ct || []).filter(([b]) => C.DOCS[b].kind !== 'soft'), cs = (d.ct || []).filter(([b]) => C.DOCS[b].kind === 'soft');
+      const instr = (k) => k === 'soft' || k === 'res';
+      const cd = (d.ct || []).filter(([b]) => !instr(C.DOCS[b].kind)), cs = (d.ct || []).filter(([b]) => instr(C.DOCS[b].kind));
       if (cd.length) L.push(`Cites ${cd.length} decision(s) of the Commission or the Court (found automatically): ${cd.slice(0, 40).map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}${cd.length > 40 ? '; …' : ''}`);
-      if (cs.length) L.push(`Cites ${cs.length} general comment(s) or guidelines of the Commission (found automatically): ${cs.map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}`);
+      if (cs.length) L.push(`Cites ${cs.length} general comment(s), guidelines or resolutions (found automatically): ${cs.map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}`);
       if (d.cb && d.cb.length) L.push(`Cited by ${d.cb.length} decision(s) (found automatically): ${d.cb.slice(0, 40).map(([a, ks]) => `${short(C.DOCS[a])} at ${ks.map((k) => lab(C.DOCS[a], k)).join(', ')}`).join('; ')}${d.cb.length > 40 ? '; …' : ''}`);
       L.push(`PDF: ${d.url} · website: ${app(d)} · text from ${d.src === 'ocr' ? 'OCR of a scan' : "the PDF's text layer"}`, '');
       const opOnly = a.operative_only && d.op >= 0;
@@ -153,7 +156,7 @@ export function buildServer() {
         const row = C.PARAS[i];
         if (d.op >= 0 && i === d.s + d.op) L.push('--- operative part ---');
         if (row[3] && row[3] !== lastHead) { L.push(`[section: ${C.HEADS[row[3]]}]`); lastHead = row[3]; }
-        L.push(`${where(row)} (PDF p. ${row[2]}): ${row[4]}`);
+        L.push(`${where(row)}${row[2] === 0 ? '' : ` (PDF p. ${row[2]})`}: ${row[4]}`);
       }
       if (rows.length > shown.length) L.push('', `${rows.length - shown.length} more paragraphs: call again with from_para = ${C.PARAS[rows[shown.length]][1] ?? 'the next number'}.`);
       return ok(L.join('\n'));

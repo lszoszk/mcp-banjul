@@ -130,11 +130,12 @@ export function parse(q) {
 }
 
 /* ---------- filters and search ---------- */
-// F: { body, state, judge, theme, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, co, translations, lang }
+// F: { body, state, judge, theme, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, co, resolutions: substantive|all|none, translations, lang }
 function docPass(d, F, P) {
   if (d.mt && !F.translations) return false;
   if (F.body && d.b !== F.body) return false;
-  if (d.kind === 'opinion' ? !F.opinions : d.kind === 'soft' ? !F.soft : d.kind === 'co' ? !F.co : !F.decisions) return false;
+  if (d.kind === 'opinion' ? !F.opinions : d.kind === 'soft' ? !F.soft : d.kind === 'co' ? !F.co : d.kind === 'res' ? F.resolutions === 'none' : !F.decisions) return false;
+  if (d.kind === 'res' && d.t === 'Resolution (institutional)' && F.resolutions !== 'all') return false;
   if (F.types && F.types.length && !F.types.some((t) => fold(d.t).includes(fold(t)))) return false;
   if (F.lang && d.lang !== F.lang) return false;
   if (F.state && !d.fst.includes(fold(F.state))) return false;
@@ -206,6 +207,7 @@ export function citation(d, row) {
   const at = row ? (row[1] != null ? `, para ${row[1]}` : `, p ${row[2]}`) : '';
   const mt = d.mt ? ' (unofficial machine translation from the French)' : '';
   if (d.kind === 'soft') return `${BODY[d.b]}, ${d.name}${d.y ? ' (' + d.y + ')' : ''}${at}${mt}.`;  // general comment, guidelines
+  if (d.kind === 'res') return `${BODY.Commission}, ${d.name}, ${d.num}${row && row[1] != null ? `, para ${row[1]}` : ''}.`;  // resolution
   if (d.kind === 'co') return `${BODY.Commission}, ${d.name}${d.sess || d.y ? ' (' + [d.sess, d.y].filter(Boolean).join(', ') + ')' : ''}${at}${mt}.`;  // concluding observations
   const par = d.kind === 'opinion' && d.dec && C.BY_ID[d.dec];
   if (d.b === 'Court' && par) return `${d.name}, ${num}, ${BODY.Court}, ${par.t.charAt(0).toLowerCase() + par.t.slice(1)}${par.d ? ' of ' + dtext(par) : ''}, ${type}${at}.`;

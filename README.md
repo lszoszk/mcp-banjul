@@ -3,7 +3,7 @@
 Model Context Protocol server for **Banjul Researcher**
 (https://lszoszk.github.io/banjul-researcher/): paragraph-level search over the decisions of the African
 Commission on Human and Peoples' Rights and the judgments, rulings, orders, advisory opinions and separate opinions of the African
-Court on Human and Peoples' Rights, the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports, and the decisions and general comments of the African Committee of Experts on the Rights and Welfare of the Child (ACERWC),
+Court on Human and Peoples' Rights, the Commission's general comments and principles and guidelines (soft law) and its concluding observations on State reports and resolutions, and the decisions and general comments of the African Committee of Experts on the Rights and Welfare of the Child (ACERWC),
 with each paragraph's case name, communication or application number, date and paragraph number, plus a citation
 check.
 
