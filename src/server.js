@@ -52,7 +52,7 @@ const filterSchema = {
   include_opinions: z.boolean().default(true).describe('Include separate opinions of the Court.'),
   include_soft_law: z.boolean().default(true).describe("Include the Commission's general comments and principles and guidelines (soft law, e.g. the Robben Island and Luanda Guidelines)."),
   include_concluding_observations: z.boolean().default(true).describe("Include the Commission's concluding observations and recommendations on State reports (Article 62); the state filter then means the reporting State."),
-  include_translations: z.boolean().default(false).describe('Include the unofficial English machine translations of the 47 French-only Commission decisions.'),
+  include_translations: z.boolean().default(false).describe('Include the unofficial English machine translations of the documents published only in French (decisions and concluding observations of the Commission, decisions of the ACERWC); quote the French original.'),
 };
 const toFilter = (a) => ({
   body: a.body, state: a.state, judge: a.judge, theme: a.theme, year_from: a.year_from, year_to: a.year_to, types: a.type, article: a.article, finding: a.finding || 'any',
@@ -197,7 +197,7 @@ export function buildServer() {
       const cnt = (key) => { const m = {}; docs.forEach((d) => [].concat(key(d)).forEach((v) => { if (v) m[v] = (m[v] || 0) + 1; })); return Object.entries(m).sort((x, y) => y[1] - x[1]); };
       const ys = docs.map((d) => d.y).filter(Boolean);
       const L = [
-        `Corpus built ${C.INFO.built}: ${docs.length} documents with ${docs.reduce((n, d) => n + d.c, 0).toLocaleString('en')} paragraphs, plus unofficial English machine translations of ${C.INFO.mt || 0} French-only Commission decisions; years ${Math.min(...ys)}–${Math.max(...ys)}. Data loaded ${C.loadedAt.toISOString()}.`,
+        `Corpus built ${C.INFO.built}: ${docs.length} documents with ${docs.reduce((n, d) => n + d.c, 0).toLocaleString('en')} paragraphs, plus unofficial English machine translations of ${C.INFO.mt || 0} French-only documents; years ${Math.min(...ys)}–${Math.max(...ys)}. Data loaded ${C.loadedAt.toISOString()}.`,
         '', 'body: ' + cnt((d) => d.b).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'type: ' + cnt((d) => `${d.b}: ${d.t}`).map(([k, n]) => `${k} (${n})`).join('; '),
         '', 'state: ' + cnt((d) => d.st).map(([k, n]) => `${k} (${n})`).join(', '),

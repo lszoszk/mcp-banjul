@@ -204,8 +204,9 @@ export function citation(d, row) {
   const num = d.num.replace('App. Nos.', 'App Nos').replace('App. No.', 'App No');
   const t0 = d.au || d.t, type = t0.charAt(0).toLowerCase() + t0.slice(1);  // a separate opinion: its kind and author
   const at = row ? (row[1] != null ? `, para ${row[1]}` : `, p ${row[2]}`) : '';
-  if (d.kind === 'soft') return `${BODY[d.b]}, ${d.name}${d.y ? ' (' + d.y + ')' : ''}${at}.`;  // general comment, guidelines
-  if (d.kind === 'co') return `${BODY.Commission}, ${d.name}${d.sess || d.y ? ' (' + [d.sess, d.y].filter(Boolean).join(', ') + ')' : ''}${at}.`;  // concluding observations
+  const mt = d.mt ? ' (unofficial machine translation from the French)' : '';
+  if (d.kind === 'soft') return `${BODY[d.b]}, ${d.name}${d.y ? ' (' + d.y + ')' : ''}${at}${mt}.`;  // general comment, guidelines
+  if (d.kind === 'co') return `${BODY.Commission}, ${d.name}${d.sess || d.y ? ' (' + [d.sess, d.y].filter(Boolean).join(', ') + ')' : ''}${at}${mt}.`;  // concluding observations
   const par = d.kind === 'opinion' && d.dec && C.BY_ID[d.dec];
   if (d.b === 'Court' && par) return `${d.name}, ${num}, ${BODY.Court}, ${par.t.charAt(0).toLowerCase() + par.t.slice(1)}${par.d ? ' of ' + dtext(par) : ''}, ${type}${at}.`;
   if (d.b === 'Court') return `${d.name}, ${num}, ${BODY.Court}, ${type}${d.d ? ' of ' + dtext(d) : ''}${at}.`;
