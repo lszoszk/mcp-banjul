@@ -41,7 +41,12 @@ export const BODY = { Court: "African Court on Human and Peoples' Rights", Commi
   Committee: 'African Committee of Experts on the Rights and Welfare of the Child' };
 
 const STOPN = new Set('and of the for on behalf de des du la le et others other another v republic united federal democratic kingdom state'.split(' '));
-const nameTokens = (s) => fold(s).replace(/\([^)]*\)/g, (m) => ' ' + m.slice(1, -1) + ' ').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOPN.has(w));
+// full names of applicants that the sources give only in short ('SERAC v Nigeria')
+const NAME_ALIAS = { 'Communication 155/96': 'Social and Economic Rights Action Center and the Center for Economic and Social Rights' };
+// one spelling for the words that vary ('Centre'/'Center', 'Democratic Republic of the Congo'/'DRC')
+const NORM_W = { centre: 'center', organisation: 'organization', defence: 'defense' };
+const nameTokens = (s) => fold(s).replace(/democratic republic of (?:the )?congo|\bdr congo\b/g, 'drc').replace(/\([^)]*\)/g, (m) => ' ' + m.slice(1, -1) + ' ')
+  .split(/[^a-z0-9]+/).map((w) => NORM_W[w] || w).filter((w) => w.length > 2 && !STOPN.has(w));
 
 export async function load() {
   const data = await getJson(DATA_BASE + 'docs.json');
@@ -55,7 +60,7 @@ export async function load() {
   DOCS.forEach((d, i) => {
     d.i = i; d.fst = fold(d.st.join(' | ')); d.cst = new Set(d.st.map(canonSt)); d.cst.forEach((x) => STATES.add(x)); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
     d.themes = (d.th || []).map(([t, n]) => ({ name: (data.themes || [])[t][0], para: n })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
-    const [a, b] = d.name.split(' v '); d.appTok = nameTokens(a || ''); d.respFold = fold(b || '');
+    const [a, b] = d.name.split(' v '); d.appTok = nameTokens((a || '') + ' ' + (NAME_ALIAS[d.num] || '')); d.respFold = fold(b || '');
     BY_ID[d.id] = d;
     if (d.dec) (OPS_OF[d.dec] = OPS_OF[d.dec] || []).push(i);
     // numbers: '005/2013' (Court), '245/02' (Commission), 'req:001/2021' (advisory requests, which share the Court's numbering),
@@ -245,7 +250,7 @@ export function citation(d, row) {
 const AU = ["Algeria", "Angola", "Benin", "Botswana", "Burkina Faso", "Burundi", "Cameroon", "Cabo Verde", "Cape Verde", "Central African Republic", "Chad", "Comoros", "Congo", "Democratic Republic of the Congo", "Democratic Republic of Congo", "DRC", "DR Congo", "Côte d'Ivoire", "Côte d’Ivoire", "Cote d'Ivoire", "Cote d’Ivoire", "Ivory Coast", "Djibouti", "Egypt", "Equatorial Guinea", "Eritrea", "Eswatini", "Swaziland", "Ethiopia", "Gabon", "Gambia", "Ghana", "Guinea", "Guinea-Bissau", "Kenya", "Lesotho", "Liberia", "Libya", "Madagascar", "Malawi", "Mali", "Mauritania", "Mauritius", "Morocco", "Mozambique", "Namibia", "Niger", "Nigeria", "Rwanda", "Sahrawi Arab Democratic Republic", "São Tomé and Príncipe", "Sao Tome and Principe", "Senegal", "Seychelles", "Sierra Leone", "Somalia", "South Africa", "South Sudan", "Sudan", "Tanzania", "Togo", "Tunisia", "Uganda", "Zambia", "Zimbabwe"];
 const ST1 = "(?:[Tt]he\\s+)?(?:(?:United|Federal\\s+Democratic|Federal|Arab|Islamic|Democratic)\\s+)?(?:Republic\\s+of\\s+(?:[Tt]he\\s+)?|Kingdom\\s+of\\s+|State\\s+of\\s+)?(?:" + AU.slice().sort((a, b) => b.length - a.length).map(reEsc).join('|') + ")(?:\\s*\\(The\\))?";
 const RESP = `${ST1}(?:\\s*,\\s*${ST1})*(?:\\s+(?:and|&)\\s+${ST1})?`;
-const NTOK = "(?:\\p{Lu}[\\p{L}\\p{M}'’.\\-]*|\\(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*\\)|and|of|for|on|behalf|the|de|des|du|la|le|et|&|al|el|ben|bin|Others|others)";
+const NTOK = "(?:\\p{Lu}[\\p{L}\\p{M}'’.\\-]*|\\(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*\\)|and|of|for|on|behalf|the|de|des|du|la|le|et|&|al|el|ben|bin|au|aux|en|Others|others)";
 const CASE_RE = new RegExp(`(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*(?:\\s+${NTOK})*?)\\s+v[s]?\\.?\\s+(${RESP})(?![\\p{L}])`, 'gu');
 const COMM_RE = /\b(?:Communications?|Comms?\.|Comm\.)\s*(?:Nos?\.?\s*)?(\d{1,3}\s*\/\s*\d{2,4}(?:\s*(?:,|&|and|-|–)\s*\d{1,3}\s*\/\s*\d{2,4})*)/gi;
 const COURT_RE = /\b(?:Applications?|Apps?\.?|Requêtes?)\s*(?:Nos?\.?|N[°o]s?\.?)?\s*(\d{3}\s*\/\s*\d{4}(?:\s*(?:,|&|and)\s*\d{3}\s*\/\s*\d{4})*)/gi;
@@ -272,7 +277,9 @@ const LEAD = new Set('in see also cf cf. the compare as and but thus moreover ho
 
 function nameScore(citedApp, d) {
   const t = nameTokens(citedApp); if (!t.length || !d.appTok.length) return 0;
-  const set = new Set(d.appTok); return t.filter((w) => set.has(w)).length / t.length;
+  // a word counts if it is in the name, or (6 letters or more) one is the start of the other ('Interights' = 'INTERIGHT')
+  const set = new Set(d.appTok), near = (w) => w.length >= 6 && d.appTok.some((x) => x.length >= 6 && (x.startsWith(w) || w.startsWith(x)));
+  return t.filter((w) => set.has(w) || near(w)).length / t.length;
 }
 // the State cited must be one of the decision's States, as a whole name ('South Sudan' is not 'South Africa', 'Kenya' not 'The Gambia')
 const AU_RE = new RegExp(`(?<![a-z])(?:${[...new Set(AU.map(fold))].sort((a, b) => b.length - a.length).map(reEsc).join('|')})(?![a-z])`, 'g');
@@ -287,8 +294,13 @@ function findCitations(text) {
   for (const m of text.matchAll(CASE_RE)) {
     const words = m[1].split(/\s+/); let cut = 0;
     while (cut < words.length - 1 && LEAD.has(words[cut].toLowerCase().replace(/[(),]/g, ''))) cut++;
-    const app = words.slice(cut).join(' ');
-    anchors.push({ type: 'name', start: m.index + m[0].indexOf(app), end: m.index + m[0].length, app, resp: m[2] });
+    let app = words.slice(cut).join(' '), start = m.index + m[0].indexOf(app);
+    const t1 = nameTokens(app);
+    if (t1.length === 1 && (GENERIC_NAME.has(t1[0]) || statesIn(app).length)) {  // 'Africa', 'Kenya' after 'in': the name goes on before it ('... Development in Africa v Angola')
+      const mm = /((?:\p{Lu}[\p{L}\p{M}'’.\-]*)(?:\s+(?:\p{Lu}[\p{L}\p{M}'’.\-]*|and|of|for|on|the|de|des|du|la|le|et|&|\([^)]{1,60}\)))*\s+in)\s+$/u.exec(text.slice(Math.max(0, start - 160), start));
+      if (mm) { app = mm[1] + ' ' + app; start -= mm[1].length + 1; }
+    }
+    anchors.push({ type: 'name', start, end: m.index + m[0].length, app, resp: m[2] });
   }
   const addNums = (m, type) => {
     const nums = [...m[1].matchAll(/(\d{1,3})\s*\/\s*(\d{2,4})/g)].map((x) => type === 'court' ? `${x[1]}/${x[2]}` : `${+x[1]}/${x[2].slice(-2)}`);
@@ -365,6 +377,7 @@ function quoteCheck(q, d, pins) {
   return { st: 'bad', msg: 'the quotation is not in this decision' };
 }
 const RANK = { bad: 5, warn: 4, amb: 3, out: 2, ok: 1 };
+const GENERIC_NAME = new Set('africa african human rights right people peoples international national institute center development justice law legal society'.split(' '));
 function resolve(u, units, compareQuotes) {
   const msgs = []; let st = 'ok', cands = [];
   if (u.short) {
@@ -382,8 +395,22 @@ function resolve(u, units, compareQuotes) {
     cands = [...new Set(cands)];
     if (u.app && cands.length && Math.max(...cands.map((d) => nameScore(u.app, d))) < 0.34) { st = 'warn'; msgs.push(`the name does not match the number: ${u.nums.map((x) => x.replace(/^(?:req|acerwc):/, '')).join(', ')} is ${cands[0].name}`); }
   } else if (u.app) {
-    cands = C.DOCS.filter((d) => !d.mt && nameScore(u.app, d) >= 0.6 && stateOk(u.resp, d));
-    if (!cands.length) return { st: 'out', msgs: ['no decision of the Commission or the Court under this name here; it may be a decision of another body'], cands: [] };
+    const none = { st: 'out', msgs: ['no decision of the Commission or the Court under this name here; it may be a decision of another body'], cands: [] };
+    // not a name: one general word ('... in Africa v Ethiopia') or the respondent State itself ('... au Sénégal v Senegal')
+    const tk = nameTokens(u.app), rs = statesIn(u.resp).flatMap((s) => s.split(' '));
+    if (!tk.length || (tk.length === 1 && GENERIC_NAME.has(tk[0])) || tk.every((w) => rs.includes(w))) return none;
+    // decisions and opinions whose applicant has most of the cited words; only the best-matching names (a long name that shares
+    // 'Human Rights' is not 'Human Rights Council'), and among them those against every State cited
+    const sc = new Map();
+    for (const d of C.DOCS) if (!d.mt && (d.kind === 'decision' || d.kind === 'opinion')) { const s = nameScore(u.app, d); if (s >= 0.6 && stateOk(u.resp, d)) sc.set(d, s); }
+    // by case: the cases whose best decision is (nearly) the best match, with all their decisions
+    const best = new Map(); for (const [d, s] of sc) best.set(d.num || d.id, Math.max(best.get(d.num || d.id) || 0, s));
+    const top = Math.max(0, ...best.values());
+    cands = [...sc.keys()].filter((d) => best.get(d.num || d.id) >= top - 0.15);
+    const subst = cands.filter((d) => !/withdrawn|struck out/i.test(d.t)); if (subst.length) cands = subst;
+    const cs = statesIn(u.resp), all = cands.filter((d) => { const h = new Set([...d.st, d.name.split(' v ')[1] || ''].flatMap(statesIn)); return cs.every((s) => h.has(s)); });
+    if (all.length) cands = all;
+    if (!cands.length) return none;
   }
   let c = cands.slice();
   const opinion = u.kw && /opinion/i.test(u.kw);
