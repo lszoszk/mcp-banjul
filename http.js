@@ -17,6 +17,7 @@ const HOST = process.env.HOST || '127.0.0.1';
 const AUTH_TOKEN = process.env.MCP_AUTH_TOKEN || '';
 
 const app = express();
+app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_req, res) => {
@@ -63,15 +64,21 @@ a{color:#1d5a50}</style></head><body><main>
 <p>The connector works. Add this address as a custom connector in Claude, or in Claude Code:
 <code>claude mcp add --transport http banjul ${endpoint} --scope user</code></p>
 <code>${endpoint}</code>
-<p>Read-only tools: paragraph-level search over the decisions of the African Commission and the African Court on Human and Peoples' Rights,
+<p>Read-only tools: paragraph-level search over the decisions of the African Commission and the African Court on Human and Peoples' Rights and of the ACERWC,
 decisions verbatim with citations, and a citation check. In the browser: <a href="https://lszoszk.github.io/banjul-researcher/">lszoszk.github.io/banjul-researcher</a>.</p>
 </main></body></html>`;
+// the address shown is built from request headers, so each part is checked and the whole is escaped
+const escHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 app.get(['/', '/mcp'], (req, res) => {
   if (!wantsHtml(req)) return methodNotAllowed(req, res);
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0];
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0];
-  const prefix = String(req.headers['x-forwarded-prefix'] || process.env.MCP_PUBLIC_PREFIX || '/banjul-mcp').replace(/\/$/, '');
-  res.type('html').send(noticeHtml(host ? `${proto}://${host}${prefix}/mcp` : `${prefix}/mcp`));
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const pre = String(req.headers['x-forwarded-prefix'] || process.env.MCP_PUBLIC_PREFIX || '/banjul-mcp').replace(/\/$/, '');
+  const okHost = /^[A-Za-z0-9.\-]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:]+\](?::\d{1,5})?$/.test(host) ? host : '';
+  const prefix = /^(?:\/[A-Za-z0-9._-]+)*$/.test(pre) ? pre : '/banjul-mcp';
+  const endpoint = okHost ? `${proto === 'http' ? 'http' : 'https'}://${okHost}${prefix}/mcp` : `${prefix}/mcp`;
+  res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+  res.type('html').send(noticeHtml(escHtml(endpoint)));
 });
 
 app.listen(PORT, HOST, () => {

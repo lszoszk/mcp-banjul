@@ -10,7 +10,11 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { C, ready, search, citation, checkText, dtext, BODY, DATA_BASE } from './engine.js';
+import { C, ready, search, parse, citation, checkText, dtext, BODY, DATA_BASE } from './engine.js';
+
+// a search scans every paragraph once per word, and Node runs one request at a time: a query of hundreds of words
+// (seconds of CPU) would hold up everyone else, so queries are kept to what a person would type
+const MAX_QUERY = 500, MAX_TERMS = 20;
 
 export const config = { DATA_BASE };
 const ok = (text) => ({ content: [{ type: 'text', text }] });
@@ -69,7 +73,7 @@ export function buildServer() {
     description: SOURCE_NOTE +
       'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word (also NOT or - before state:, case:, judge:, cites:, theme:); prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya (a whole name: state:Niger is not Nigeria), case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
     inputSchema: {
-      query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola.'),
+      query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola. At most 500 characters and 20 words or phrases.'),
       group: z.enum(['decision', 'paragraph']).default('paragraph').describe('paragraph = best paragraphs across decisions; decision = one entry per decision with its best paragraphs.'),
       sort: z.enum(['rel', 'new', 'old', 'cited']).optional().describe('rel = relevance (default with words), new = newest first, old = oldest first, cited = most cited by other decisions first (leading cases).'),
       limit: z.number().int().min(1).max(50).default(10),
@@ -79,6 +83,9 @@ export function buildServer() {
   }, async (a) => {
     try {
       await ready();
+      if (a.query.length > MAX_QUERY) return errResult(`The query is too long (${a.query.length} characters, at most ${MAX_QUERY}). Search for the key words or a phrase.`);
+      const P0 = parse(a.query), nTerms = P0.clauses.flat().length + P0.nots.length;
+      if (nTerms > MAX_TERMS) return errResult(`The query has ${nTerms} words or phrases (at most ${MAX_TERMS}). Keep the key words; put alternatives in a few OR groups.`);
       const r = search(a.query, toFilter(a), a.sort || (a.query.trim() ? 'rel' : 'new'));
       const L = [];
       if (r.P.notes.length) L.push(`Note: ${r.P.notes.join('; ')}.`, '');
