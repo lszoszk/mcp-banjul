@@ -65,9 +65,9 @@ export function buildServer() {
   const server = new McpServer({ name: 'mcp-banjul', version: '1.0.0' });
 
   server.registerTool('banjul_search', {
-    title: 'Search the African Commission and Court (paragraph level)',
+    title: 'Search the African Commission, Court and ACERWC (paragraph level)',
     description: SOURCE_NOTE +
-      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word; prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya, case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
+      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word (also NOT or - before state:, case:, judge:, cites:, theme:); prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya (a whole name: state:Niger is not Nigeria), case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
     inputSchema: {
       query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola.'),
       group: z.enum(['decision', 'paragraph']).default('paragraph').describe('paragraph = best paragraphs across decisions; decision = one entry per decision with its best paragraphs.'),
@@ -112,11 +112,12 @@ export function buildServer() {
 
   server.registerTool('banjul_get_decision', {
     title: 'Get a decision: metadata, findings and verbatim paragraphs',
-    description: SOURCE_NOTE + 'Full record of one decision, general comment, guidelines or concluding observations by doc_id (from banjul_search): metadata, findings, separate opinions or the decision an opinion belongs to, the decisions, general comments and guidelines it cites and the decisions that cite it (with paragraphs), and the VERBATIM paragraphs, optionally a range of paragraph numbers or the operative part only. Long decisions are returned in pages of at most 80 paragraphs: use from_para.',
+    description: SOURCE_NOTE + 'Full record of one decision, general comment, guidelines or concluding observations by doc_id (from banjul_search): metadata, findings, separate opinions or the decision an opinion belongs to, the decisions, general comments and guidelines it cites and the decisions that cite it (with paragraphs), and the VERBATIM paragraphs, optionally a range of paragraph numbers or the operative part only. Long decisions are returned in pages of at most 80 paragraphs: use offset (the reply gives the value for the next page).',
     inputSchema: {
       doc_id: z.string().describe('e.g. AfCHPR-D604 or ACHPR-ohebxf4guq-0'),
       from_para: z.number().int().optional().describe('First paragraph number to return.'),
       to_para: z.number().int().optional().describe('Last paragraph number to return.'),
+      offset: z.number().int().min(0).optional().describe('Skip this many paragraphs of the selection (for the next page of a long document; also works where paragraphs have no numbers).'),
       operative_only: z.boolean().default(false),
     },
   }, async (a) => {
@@ -150,7 +151,7 @@ export function buildServer() {
         if (a.to_para != null && row[1] != null && row[1] > a.to_para) continue;
         rows.push(i);
       }
-      const shown = rows.slice(0, 80);
+      const off = a.offset || 0, shown = rows.slice(off, off + 80);
       let lastHead = -1;
       for (const i of shown) {
         const row = C.PARAS[i];
@@ -158,14 +159,15 @@ export function buildServer() {
         if (row[3] && row[3] !== lastHead) { L.push(`[section: ${C.HEADS[row[3]]}]`); lastHead = row[3]; }
         L.push(`${where(row)}${row[2] === 0 ? '' : ` (PDF p. ${row[2]})`}: ${row[4]}`);
       }
-      if (rows.length > shown.length) L.push('', `${rows.length - shown.length} more paragraphs: call again with from_para = ${C.PARAS[rows[shown.length]][1] ?? 'the next number'}.`);
+      if (off && !shown.length) L.push(`No paragraphs after offset ${off}: the selection has ${rows.length}.`);
+      if (rows.length > off + shown.length) L.push('', `${rows.length - off - shown.length} more paragraphs: call again with the same arguments and offset = ${off + shown.length}.`);
       return ok(L.join('\n'));
     } catch (e) { return errResult(`banjul_get_decision failed: ${e.message}`); }
   });
 
   server.registerTool('banjul_check', {
-    title: 'Check citations of the African Commission and Court in a text',
-    description: SOURCE_NOTE + 'Finds the citations in a text (communication numbers "Communication 245/02", application numbers "Application No. 005/2013", names "X v State", "X, cited above") and checks each: does the number exist and match the name, which decision of the case is meant (by date, year or kind), does the pinpointed paragraph exist, and does a quotation next to the citation match the decision word for word. Status per citation: ok, warn (check it), bad (not found), amb (ambiguous), out (outside this database, e.g. ECOWAS Court). Use it on your own draft answer before giving it.',
+    title: 'Check citations of the African Commission, Court and ACERWC in a text',
+    description: SOURCE_NOTE + 'Finds the citations in a text (communication numbers "Communication 245/02", application numbers "Application No. 005/2013", advisory requests "Request No. 001/2016", ACERWC communications "Communication No. 0012/Com/001/2019", names "X v State", "X, cited above") and checks each: does the number exist and match the name, which decision of the case is meant (by date, year or kind), does the pinpointed paragraph exist, and does a quotation next to the citation match the decision word for word. Status per citation: ok, warn (check it), bad (not found), amb (ambiguous), out (outside this database, e.g. ECOWAS Court). Use it on your own draft answer before giving it.',
     inputSchema: {
       text: z.string().min(1).describe('The text to check (up to about 30,000 characters).'),
       compare_quotes: z.boolean().default(true),
@@ -174,7 +176,8 @@ export function buildServer() {
     try {
       await ready();
       const res = checkText(a.text.slice(0, 30000), a.compare_quotes);
-      if (!res.length) return ok('No citation of the African Commission or Court found. The check looks for communication and application numbers and for names in the form "X v State".');
+      const cut = a.text.length > 30000 ? `Only the first 30,000 of ${a.text.length.toLocaleString('en')} characters were checked; check the rest in another call.` : '';
+      if (!res.length) return ok(`${cut ? cut + '\n' : ''}No citation of the African Commission, Court or ACERWC found. The check looks for communication, application and request numbers and for names in the form "X v State".`);
       const cnt = { ok: 0, warn: 0, bad: 0, amb: 0, out: 0 }; res.forEach((x) => cnt[x.r.st]++);
       const L = [`${res.length} citations: ${cnt.ok} ok, ${cnt.warn} to check, ${cnt.bad} not found, ${cnt.amb} ambiguous, ${cnt.out} outside this database.`, ''];
       res.forEach(({ cited, r }, k) => {
@@ -184,6 +187,7 @@ export function buildServer() {
         (r.qres || []).forEach((q) => L.push(`   - [${q.st}] ${q.msg}`));
         if (r.st === 'amb' && r.cands.length) r.cands.slice(0, 6).forEach((c) => L.push(`   · candidate: ${c.t}, ${c.d ? dtext(c) : c.y} (doc_id ${c.id})`));
       });
+      if (cut) L.splice(1, 0, cut);
       L.push('', 'A citation marked ok has been matched, not proofread: read the paragraph before relying on it.');
       return ok(L.join('\n'));
     } catch (e) { return errResult(`banjul_check failed: ${e.message}`); }
@@ -206,7 +210,7 @@ export function buildServer() {
         '', 'state: ' + cnt((d) => d.st).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'article (decisions with a finding; Charter unless named): ' + cnt((d) => [...d.codes]).map(([k, n]) => `${k.replace(/^Charter /, '')} (${n})`).join(', '),
         '', 'most cited (decisions citing them): ' + docs.filter((d) => d.ncb && d.kind !== 'soft').sort((a, b) => b.ncb - a.ncb).slice(0, 15).map((d) => `${d.name}, ${d.t.toLowerCase()}, ${d.y} [${d.id}] (${d.ncb})`).join('; '),
-        '', "general comments and guidelines of the Commission (decisions citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
+        '', "general comments and guidelines of the Commission and the ACERWC (decisions citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.b === 'Committee' ? 'ACERWC: ' : ''}${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
         '', 'theme (decisions, read by a language model or following from an article found violated): ' + cnt((d) => (d.kind === 'decision' ? d.themes.map((t) => t.name) : [])).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'judge (separate opinions and declarations of the Court): ' + cnt((d) => (d.aus ? d.aus.split(' · ')[1].split(', ') : [])).map(([k, n]) => `${k} (${n})`).join(', '),
       ];

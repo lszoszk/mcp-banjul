@@ -28,6 +28,12 @@ function getJson(url) {
 
 export const fold = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[‘’ʼ`´]/g, "'").replace(/[“”«»]/g, '"');
+// a State as it is named in the data or in a query: 'The Gambia' = 'Gambia', 'DRC' = 'DR Congo'; matched as a whole name, so that
+// state:Niger is not Nigeria and state:Sudan is not South Sudan
+const ST_ALIAS = { drc: 'dr congo', 'democratic republic of the congo': 'dr congo', 'democratic republic of congo': 'dr congo', 'arab republic of egypt': 'egypt',
+  swaziland: 'eswatini', 'western sahara': 'sahrawi', 'ivory coast': "cote d'ivoire", 'cape verde': 'cabo verde', 'republic of congo': 'congo republic',
+  'republic of the congo': 'congo republic', 'united republic of tanzania': 'tanzania' };
+export const canonSt = (s) => { const f = fold(s).replace(/^the\s+/, '').trim(); return ST_ALIAS[f] || f; };
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const dtext = (d) => d.d ? `${+d.d.slice(8, 10)} ${MONTHS[+d.d.slice(5, 7) - 1]} ${d.d.slice(0, 4)}` : (d.y ? String(d.y) : '');
@@ -45,17 +51,22 @@ export async function load() {
     js.rows.forEach((row, k) => { PARAS[js.start + k] = row; FOLD[js.start + k] = fold(row[4]); });
   }
   const DOCS = data.docs;
-  const BY_ID = {}, NUMIX = {}, OPS_OF = {};
+  const BY_ID = {}, NUMIX = {}, OPS_OF = {}, STATES = new Set();
   DOCS.forEach((d, i) => {
-    d.i = i; d.fst = fold(d.st.join(' | ')); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
+    d.i = i; d.fst = fold(d.st.join(' | ')); d.cst = new Set(d.st.map(canonSt)); d.cst.forEach((x) => STATES.add(x)); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
     d.themes = (d.th || []).map(([t, n]) => ({ name: (data.themes || [])[t][0], para: n })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
     const [a, b] = d.name.split(' v '); d.appTok = nameTokens(a || ''); d.respFold = fold(b || '');
     BY_ID[d.id] = d;
     if (d.dec) (OPS_OF[d.dec] = OPS_OF[d.dec] || []).push(i);
-    if (!d.mt) d.num.replace(/^(App\. Nos?\.|Communications?)\s*/, '').split(/,\s*/).forEach((n) => { if (n) (NUMIX[n] = NUMIX[n] || []).push(i); });
+    // numbers: '005/2013' (Court), '245/02' (Commission), 'req:001/2021' (advisory requests, which share the Court's numbering),
+    // 'acerwc:21' (the ACERWC's 'Communication No. 0021/Com/003/2022')
+    if (!d.mt) d.num.replace(/^(App\. Nos?\.|Communications?(?:\s+No\.)?|Request\s+No\.)\s*/, '').split(/,\s*/).forEach((n) => {
+      const ac = /^(\d{1,4})\/Com\//.exec(n), key = ac ? `acerwc:${+ac[1]}` : /^Request/.test(d.num) ? `req:${n}` : n;
+      if (n) (NUMIX[key] = NUMIX[key] || []).push(i);
+    });
   });
   DOCS.forEach((d) => { d.ncb = (d.cb || []).length; d.fct = fold((d.ct || []).map(([b]) => DOCS[b].num + ' ' + DOCS[b].name).join(' | ')); });
-  Object.assign(C, { DOCS, THEMES: data.themes || [], HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
+  Object.assign(C, { DOCS, STATES, THEMES: data.themes || [], HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
   return C;
 }
 
@@ -86,7 +97,8 @@ function makeTerm(raw, phrase) {
   return { raw, phrase: phrase || words.length > 1, re: new RegExp(pat, 'g') };
 }
 export function parse(q) {
-  const out = { clauses: [], nots: [], art: [], viol: [], nonviol: [], alleged: [], state: [], cases: [], judges: [], cites: [], themes: [], years: null, body: null, notes: [] };
+  const out = { clauses: [], nots: [], art: [], viol: [], nonviol: [], alleged: [], state: [], cases: [], judges: [], cites: [], themes: [], years: null, body: null, notes: [],
+    nstate: [], ncases: [], njudges: [], ncites: [], nthemes: [] };
   const re = /(-)?(?:([a-z]+):)?(?:"([^"]*)"?|([^\s"]+))/gi;
   let m, orNext = false, notNext = false;
   while ((m = re.exec(q))) {
@@ -98,26 +110,35 @@ export function parse(q) {
       if (val === 'AND') continue;
     }
     if (field) {
-      const v = val.trim();
+      const v = val.trim(), negf = neg || notNext; notNext = false; orNext = false;
+      if (negf && !['state', 'case', 'judge', 'cites', 'theme'].includes(field)) { out.notes.push(`NOT and - work with state:, case:, judge:, cites: and theme: only; ${field}:${v} left out`); continue; }
       if (field === 'violation' || field === 'nonviolation' || field === 'article' || field === 'alleged') {
         const codes = v.split('+').map(artCode).filter(Boolean);
         if (codes.length) (field === 'violation' ? out.viol : field === 'nonviolation' ? out.nonviol : field === 'alleged' ? out.alleged : out.art).push(codes);
         continue;
       }
-      if (field === 'state') { out.state.push(fold(v)); continue; }
-      if (field === 'case') { out.cases.push(fold(v)); continue; }
-      if (field === 'judge') { out.judges.push(fold(v)); continue; }
-      if (field === 'cites') { out.cites.push(fold(v)); continue; }
+      if (field === 'state') {
+        const s = canonSt(v), near = [...(C.STATES || [])].filter((x) => x.includes(s) || s.includes(x)).slice(0, 4);
+        if (C.STATES && !C.STATES.has(s)) out.notes.push(`state:${v} matches no State${near.length ? ` (did you mean ${near.join(', ')}?)` : ''}`);
+        (negf ? out.nstate : out.state).push(s); continue;
+      }
+      if (field === 'case') { (negf ? out.ncases : out.cases).push(fold(v)); continue; }
+      if (field === 'judge') { (negf ? out.njudges : out.judges).push(fold(v)); continue; }
+      if (field === 'cites') { (negf ? out.ncites : out.cites).push(fold(v)); continue; }
       if (field === 'theme') {
         const f = fold(v); if (!(C.THEMES || []).some(([n]) => fold(n).includes(f))) out.notes.push(`theme:${v} matches no theme`);
-        out.themes.push(f); continue;
+        (negf ? out.nthemes : out.themes).push(f); continue;
       }
       if (field === 'year') {
         const y = /^(\d{4})(?:\s*[-–]\s*(\d{4}))?$/.exec(v);
         if (!y) { out.notes.push(`year:${v} not understood, use year:2019 or year:2015-2020`); continue; }
         const a = +y[1], b = y[2] ? +y[2] : a; out.years = [Math.min(a, b), Math.max(a, b)]; continue;
       }
-      if (field === 'body') { out.body = /^(acerwc|committee|comt)/i.test(v) ? 'Committee' : /^c(om|omm)/i.test(v) ? 'Commission' : /^c/i.test(v) ? 'Court' : null; continue; }
+      if (field === 'body') {
+        out.body = /^(acerwc|committee|comt|child)/i.test(v) ? 'Committee' : /^c(om|omm)/i.test(v) ? 'Commission' : /^c/i.test(v) ? 'Court' : null;
+        if (!out.body) out.notes.push(`body:${v} not understood, use body:court, body:commission or body:acerwc`);
+        continue;
+      }
       out.notes.push(`${field}: is not an operator, left out`); continue;
     }
     const t = makeTerm(field ? `${field}:${val}` : val, phrase);
@@ -138,7 +159,7 @@ function docPass(d, F, P) {
   if (d.kind === 'res' && d.t === 'Resolution (institutional)' && F.resolutions !== 'all') return false;
   if (F.types && F.types.length && !F.types.some((t) => fold(d.t).includes(fold(t)))) return false;
   if (F.lang && d.lang !== F.lang) return false;
-  if (F.state && !d.fst.includes(fold(F.state))) return false;
+  if (F.state && !d.cst.has(canonSt(F.state))) return false;
   if (F.judge && !d.fau.includes(fold(F.judge))) return false;
   if (F.theme && !d.fth.includes(fold(F.theme))) return false;
   if (F.year_from && (!d.y || d.y < F.year_from)) return false;
@@ -149,11 +170,16 @@ function docPass(d, F, P) {
   } else if (F.finding === 'violation' && !d.v.length) return false; else if (F.finding === 'no_violation' && !d.nv.length) return false; else if (F.finding === 'alleged' && !(d.al || []).length) return false;
   if (P.body && d.b !== P.body) return false;
   if (P.years && (!d.y || d.y < P.years[0] || d.y > P.years[1])) return false;
-  for (const s of P.state) if (!d.fst.includes(s)) return false;
+  for (const s of P.state) if (!d.cst.has(s)) return false;
+  for (const s of P.nstate) if (d.cst.has(s)) return false;
   for (const c of P.cases) if (!d.fnum.includes(c)) return false;
+  for (const c of P.ncases) if (d.fnum.includes(c)) return false;
   for (const j of P.judges) if (!d.fau.includes(j)) return false;
+  for (const j of P.njudges) if (d.fau.includes(j)) return false;
   for (const c of P.cites) if (!d.fct.includes(c)) return false;
+  for (const c of P.ncites) if (d.fct.includes(c)) return false;
   for (const t of P.themes) if (!d.fth.includes(t)) return false;
+  for (const t of P.nthemes) if (d.fth.includes(t)) return false;
   for (const g of P.viol) if (!g.every((c) => d.v.includes(c))) return false;
   for (const g of P.nonviol) if (!g.every((c) => d.nv.includes(c))) return false;
   for (const g of P.art) if (!g.every((c) => d.codes.has(c))) return false;
@@ -217,13 +243,30 @@ export function citation(d, row) {
 
 /* ---------- citation check (as on the website) ---------- */
 const AU = ["Algeria", "Angola", "Benin", "Botswana", "Burkina Faso", "Burundi", "Cameroon", "Cabo Verde", "Cape Verde", "Central African Republic", "Chad", "Comoros", "Congo", "Democratic Republic of the Congo", "Democratic Republic of Congo", "DRC", "DR Congo", "Côte d'Ivoire", "Côte d’Ivoire", "Cote d'Ivoire", "Cote d’Ivoire", "Ivory Coast", "Djibouti", "Egypt", "Equatorial Guinea", "Eritrea", "Eswatini", "Swaziland", "Ethiopia", "Gabon", "Gambia", "Ghana", "Guinea", "Guinea-Bissau", "Kenya", "Lesotho", "Liberia", "Libya", "Madagascar", "Malawi", "Mali", "Mauritania", "Mauritius", "Morocco", "Mozambique", "Namibia", "Niger", "Nigeria", "Rwanda", "Sahrawi Arab Democratic Republic", "São Tomé and Príncipe", "Sao Tome and Principe", "Senegal", "Seychelles", "Sierra Leone", "Somalia", "South Africa", "South Sudan", "Sudan", "Tanzania", "Togo", "Tunisia", "Uganda", "Zambia", "Zimbabwe"];
-const ST1 = "(?:the\\s+)?(?:(?:United|Federal\\s+Democratic|Federal|Arab|Islamic|Democratic)\\s+)?(?:Republic\\s+of\\s+(?:the\\s+)?|Kingdom\\s+of\\s+|State\\s+of\\s+)?(?:" + AU.slice().sort((a, b) => b.length - a.length).map(reEsc).join('|') + ")(?:\\s*\\(The\\))?";
+const ST1 = "(?:[Tt]he\\s+)?(?:(?:United|Federal\\s+Democratic|Federal|Arab|Islamic|Democratic)\\s+)?(?:Republic\\s+of\\s+(?:[Tt]he\\s+)?|Kingdom\\s+of\\s+|State\\s+of\\s+)?(?:" + AU.slice().sort((a, b) => b.length - a.length).map(reEsc).join('|') + ")(?:\\s*\\(The\\))?";
 const RESP = `${ST1}(?:\\s*,\\s*${ST1})*(?:\\s+(?:and|&)\\s+${ST1})?`;
 const NTOK = "(?:\\p{Lu}[\\p{L}\\p{M}'’.\\-]*|\\(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*\\)|and|of|for|on|behalf|the|de|des|du|la|le|et|&|al|el|ben|bin|Others|others)";
 const CASE_RE = new RegExp(`(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*(?:\\s+${NTOK})*?)\\s+v[s]?\\.?\\s+(${RESP})(?![\\p{L}])`, 'gu');
 const COMM_RE = /\b(?:Communications?|Comms?\.|Comm\.)\s*(?:Nos?\.?\s*)?(\d{1,3}\s*\/\s*\d{2,4}(?:\s*(?:,|&|and|-|–)\s*\d{1,3}\s*\/\s*\d{2,4})*)/gi;
 const COURT_RE = /\b(?:Applications?|Apps?\.?|Requêtes?)\s*(?:Nos?\.?|N[°o]s?\.?)?\s*(\d{3}\s*\/\s*\d{4}(?:\s*(?:,|&|and)\s*\d{3}\s*\/\s*\d{4})*)/gi;
 const BARE_COURT = /(?<![\d/])(\d{3})\/((?:19|20)\d{2})(?![\d/])/g;
+const REQ_RE = /\bRequests?\s*(?:for\s+(?:an\s+)?Advisory\s+Opinion\s*)?(?:Nos?\.?|N[°o]s?\.?)?\s*(\d{3})\s*\/\s*(\d{4})/gi;  // advisory opinions
+const ACERWC_RE = /\bCommunications?\s*(?:Nos?\.?\s*)?(\d{1,4})\s*\/\s*Com\s*\/\s*\d{1,4}\s*\/\s*\d{4}/gi;  // 'Communication No. 0021/Com/003/2022'
+const MON = 'January|February|March|April|May|June|July|August|September|October|November|December';
+// a pinpoint, also a list or ranges: 'para 44', 'paras 44-46', 'paras 44, 52 and 60' (not '44, 13 March 2014')
+const PIN_RE = new RegExp(`(?:\\bparas?\\.?|\\bparagraphs?|§§?)\\s*(\\d+(?:\\s*(?:-|–|to)\\s*\\d+)?(?:\\s*(?:,|and|&)\\s*\\d{1,3}(?![\\d/]|\\s*(?:${MON}))(?:\\s*(?:-|–|to)\\s*\\d{1,3})?)*)`, 'i');
+function parsePins(u, s) {
+  u.pins = []; u.pinNote = null;
+  for (const part of (s || '').split(/\s*(?:,|and|&)\s*/)) {
+    const r = /(\d+)(?:\s*(?:-|–|to)\s*(\d+))?/.exec(part); if (!r) continue;
+    let a = +r[1], b = r[2] ? +r[2] : a;
+    if (b < a) { u.pinNote = `the range ${a}–${b} runs backwards`; [a, b] = [b, a]; }
+    for (let x = a; x <= b && u.pins.length < 40; x++) if (!u.pins.includes(x)) u.pins.push(x);
+  }
+}
+const fmtPins = (p) => (p.length > 1 && p.every((x, k) => !k || x === p[k - 1] + 1) ? `${p[0]}–${p[p.length - 1]}` : p.join(', '));
+const numName = (n, kind) => (n.startsWith('req:') ? `request for an advisory opinion ${n.slice(4)}` : n.startsWith('acerwc:') ? `ACERWC communication No. ${n.slice(7)}`
+  : `${kind === 'court' || n.split('/')[1].length === 4 ? 'application' : 'communication'} ${n}`);
 const SHORT_RE = /(\p{Lu}[\p{L}\p{M}'’-]+(?:\s+(?:and\s+Others|\p{Lu}[\p{L}\p{M}'’-]+))?)\s*(?:,\s*)?(?:cited\s+above|supra)/gu;
 const LEAD = new Set('in see also cf cf. the compare as and but thus moreover however similarly following unlike under per since notably likewise indeed further furthermore although while when where whereas before after this that these those then here judgment case decision communication e.g. i.e. for by on at from with to there it its their our his her a an'.split(' '));
 
@@ -231,9 +274,12 @@ function nameScore(citedApp, d) {
   const t = nameTokens(citedApp); if (!t.length || !d.appTok.length) return 0;
   const set = new Set(d.appTok); return t.filter((w) => set.has(w)).length / t.length;
 }
+// the State cited must be one of the decision's States, as a whole name ('South Sudan' is not 'South Africa', 'Kenya' not 'The Gambia')
+const AU_RE = new RegExp(`(?<![a-z])(?:${[...new Set(AU.map(fold))].sort((a, b) => b.length - a.length).map(reEsc).join('|')})(?![a-z])`, 'g');
+const statesIn = (s) => [...fold(s).matchAll(AU_RE)].map((m) => canonSt(m[0]));
 function stateOk(citedResp, d) {
-  const r = fold(citedResp);
-  return d.st.some((s) => r.includes(fold(s).split(' ')[0])) || d.respFold.split(/[^a-z]+/).some((w) => w.length > 3 && r.includes(w));
+  const have = new Set([...d.st, d.name.split(' v ')[1] || ''].flatMap(statesIn));
+  return statesIn(citedResp).some((s) => have.has(s));
 }
 
 function findCitations(text) {
@@ -250,13 +296,15 @@ function findCitations(text) {
   };
   for (const m of text.matchAll(COMM_RE)) addNums(m, 'comm');
   for (const m of text.matchAll(COURT_RE)) addNums(m, 'court');
+  for (const m of text.matchAll(REQ_RE)) { anchors.push({ type: 'request', start: m.index, end: m.index + m[0].length, nums: [`req:${m[1]}/${m[2]}`] }); numSpans.push([m.index, m.index + m[0].length]); }
+  for (const m of text.matchAll(ACERWC_RE)) { anchors.push({ type: 'acerwc', start: m.index, end: m.index + m[0].length, nums: [`acerwc:${+m[1]}`] }); numSpans.push([m.index, m.index + m[0].length]); }
   for (const m of text.matchAll(BARE_COURT)) if (!numSpans.some(([a, b]) => m.index >= a && m.index < b)) anchors.push({ type: 'court', start: m.index, end: m.index + m[0].length, nums: [`${m[1]}/${m[2]}`] });
   for (const m of text.matchAll(SHORT_RE)) anchors.push({ type: 'short', start: m.index, end: m.index + m[0].length, key: m[1] });
   anchors.sort((a, b) => a.start - b.start);
   const units = [];
   for (const a of anchors) {
     const u = units[units.length - 1];
-    if (u && a.type !== 'name' && a.type !== 'short' && a.start - u.end < 90 && !/[;]|\.\s+\p{Lu}/u.test(text.slice(u.end, a.start)) && (u.nums.length === 0 || u.type !== 'name')) {
+    if (u && a.type !== 'name' && a.type !== 'short' && a.start - u.end < 90 && !/[;]|\.\s+\p{Lu}/u.test(text.slice(u.end, a.start + 1)) && (!u.kind || u.kind === a.type) && (u.nums.length === 0 || u.type !== 'name')) {
       u.nums.push(...a.nums); u.end = a.end; u.kind = u.kind || a.type; continue;
     }
     if (u && a.start < u.end) continue;
@@ -267,14 +315,14 @@ function findCitations(text) {
     let tail = text.slice(u.end, Math.min(nextStart, u.end + 180));
     const stop = tail.search(/;|\n|\)\s*[.;,]?\s*$|\.\s+(?=\p{Lu})/u); if (stop >= 0) tail = tail.slice(0, stop + 1);
     u.end2 = u.end + tail.length;
-    const pin = /(?:\bparas?\.?|\bparagraphs?|§§?)\s*(\d+)(?:\s*(?:-|–|to)\s*(\d+))?/i.exec(tail);
+    const pin = PIN_RE.exec(tail);
     let last = 0;
-    for (const re of [/(?:\bparas?\.?|\bparagraphs?|§§?)\s*\d+(?:\s*(?:-|–|to)\s*\d+)?/i, /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}/i,
+    for (const re of [PIN_RE, /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}/i,
       /\(\d{4}\)/, /\b(?:provisional measures|reparations?|merits|admissibility|jurisdiction|review|interpretation|(?:separate|dissenting) opinion)\b/i]) {
       const mm = re.exec(tail); if (mm && mm.index < 120) last = Math.max(last, mm.index + mm[0].length);
     }
     u.endShow = u.end + last;
-    u.pins = pin ? Array.from({ length: Math.min(40, (pin[2] ? +pin[2] : +pin[1]) - +pin[1] + 1) }, (_, i) => +pin[1] + i) : [];
+    parsePins(u, pin && pin[1]);
     const dm = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i.exec(tail);
     u.date = dm ? `${dm[3]}-${String(MONTHS.findIndex((x) => x.toLowerCase() === dm[2].toLowerCase()) + 1).padStart(2, '0')}-${dm[1].padStart(2, '0')}` : null;
     const ym = /\((\d{4})\)|\b(?:19|20)\d{2}\b/.exec(tail.replace(/\d{3}\/\d{4}/g, '')); u.year = dm ? +dm[3] : ym ? +(ym[1] || ym[0]) : null;
@@ -303,17 +351,17 @@ function quoteCheck(q, d, pins) {
   if (!frags.length) return null;
   const qw = frags.flat();
   const rows = []; for (let i = d.s; i < d.s + d.c; i++) rows.push(i);
-  const exactIn = (i) => { const w = words(C.PARAS[i][4]).join(' '); let pos = 0; for (const f of frags) { const k = w.indexOf(f.join(' '), pos); if (k < 0) return false; pos = k; } return true; };
+  // whole words, each fragment ('...') after the previous one
+  const exactIn = (i) => { const w = ` ${words(C.PARAS[i][4]).join(' ')} `; let pos = 0; for (const f of frags) { const s = ` ${f.join(' ')} `, k = w.indexOf(s, pos); if (k < 0) return false; pos = k + s.length - 1; } return true; };
   const pinRows = pins.length ? rows.filter((i) => pins.includes(C.PARAS[i][1])) : [];
   if (pinRows.some(exactIn)) return { st: 'ok', msg: 'quotation matches the text word for word' };
   const any = rows.find(exactIn);
-  if (any !== undefined) return { st: pins.length ? 'warn' : 'ok', msg: pins.length ? `the quotation is in ${pnum(C.PARAS[any])}, not in para ${pins.join(', ')}` : `quotation matches ${pnum(C.PARAS[any])} word for word`, at: any };
-  let best = null;
-  for (const i of (pinRows.length ? pinRows : rows)) {
-    const pw = words(C.PARAS[i][4]); if (pw.length > 1500) continue;
-    const sc = lcsLen(qw, pw) / qw.length; if (!best || sc > best.sc) best = { sc, i };
-  }
-  if (best && best.sc >= 0.7) return { st: 'warn', msg: `the quotation differs from ${pnum(C.PARAS[best.i])} (${Math.round(best.sc * 100)}% of its words in order); the text there reads: "${C.PARAS[best.i][4].slice(0, 600)}${C.PARAS[best.i][4].length > 600 ? '…' : ''}"`, at: best.i };
+  if (any !== undefined) return { st: pins.length ? 'warn' : 'ok', msg: pins.length ? `the quotation is in ${pnum(C.PARAS[any])}, not in para ${fmtPins(pins)}` : `quotation matches ${pnum(C.PARAS[any])} word for word`, at: any };
+  const bestIn = (list) => { let b = null; for (const i of list) { const pw = words(C.PARAS[i][4]); if (pw.length > 1500) continue; const sc = lcsLen(qw, pw) / qw.length; if (!b || sc > b.sc) b = { sc, i }; } return b; };
+  let best = bestIn(pinRows.length ? pinRows : rows);
+  if (pinRows.length && (!best || best.sc < 0.7)) best = bestIn(rows);  // a changed quotation cited with the wrong paragraph
+  const elsewhere = best && pins.length && !pins.includes(C.PARAS[best.i][1]) ? `, and it is not in para ${fmtPins(pins)}` : '';
+  if (best && best.sc >= 0.7) return { st: 'warn', msg: `the quotation differs from ${pnum(C.PARAS[best.i])} (${Math.round(best.sc * 100)}% of its words in order)${elsewhere}; the text there reads: "${C.PARAS[best.i][4].slice(0, 600)}${C.PARAS[best.i][4].length > 600 ? '…' : ''}"`, at: best.i };
   return { st: 'bad', msg: 'the quotation is not in this decision' };
 }
 const RANK = { bad: 5, warn: 4, amb: 3, out: 2, ok: 1 };
@@ -329,10 +377,10 @@ function resolve(u, units, compareQuotes) {
       const hit = C.NUMIX[n];
       if (hit) cands.push(...hit.map((i) => C.DOCS[i]));
       else if (C.KNOWN[n]) { const [nm, why] = C.KNOWN[n]; return { st: 'out', msgs: [`${n} (${nm}) exists, but ${why === 'nodecision' ? 'the Court has published no decision in it that is in this database' : 'its text is not in this database'}`], cands: [] }; }
-      else return { st: 'bad', msgs: [`no ${u.kind === 'court' || n.split('/')[1].length === 4 ? 'application' : 'communication'} ${n} in the records of the Commission or the Court`], cands: [] };
+      else return { st: 'bad', msgs: [`no ${numName(n, u.kind)} in the records of the Commission, the Court or the ACERWC`], cands: [] };
     }
     cands = [...new Set(cands)];
-    if (u.app && cands.length && Math.max(...cands.map((d) => nameScore(u.app, d))) < 0.34) { st = 'warn'; msgs.push(`the name does not match the number: ${u.nums.join(', ')} is ${cands[0].name}`); }
+    if (u.app && cands.length && Math.max(...cands.map((d) => nameScore(u.app, d))) < 0.34) { st = 'warn'; msgs.push(`the name does not match the number: ${u.nums.map((x) => x.replace(/^(?:req|acerwc):/, '')).join(', ')} is ${cands[0].name}`); }
   } else if (u.app) {
     cands = C.DOCS.filter((d) => !d.mt && nameScore(u.app, d) >= 0.6 && stateOk(u.resp, d));
     if (!cands.length) return { st: 'out', msgs: ['no decision of the Commission or the Court under this name here; it may be a decision of another body'], cands: [] };
@@ -350,12 +398,13 @@ function resolve(u, units, compareQuotes) {
   if (!c.length) return { st: 'bad', msgs: ['no decision matches'], cands: [] };
   const d = c[0]; u.doc = d;
   const out = { st, msgs, cands: c, doc: d };
+  if (u.pinNote) { if (RANK[out.st] < RANK.warn) out.st = 'warn'; msgs.push(u.pinNote); }
   if (u.pins.length) {
     const ns = new Set(); for (let i = d.s; i < d.s + d.c; i++) if (C.PARAS[i][1] != null) ns.add(C.PARAS[i][1]);
     const missing = u.pins.filter((p) => !ns.has(p));
     if (d.un) msgs.push('this decision has no numbered paragraphs');
     else if (missing.length) { if (RANK[out.st] < RANK.warn) out.st = 'warn'; msgs.push(`para ${missing.join(', ')} does not exist: the decision has paragraphs 1–${Math.max(...ns)}`); }
-    else msgs.push(`para ${u.pins.length > 1 ? u.pins[0] + '–' + u.pins[u.pins.length - 1] : u.pins[0]} exists`);
+    else msgs.push(`${u.pins.length > 1 ? 'paras' : 'para'} ${fmtPins(u.pins)} ${u.pins.length > 1 ? 'exist' : 'exists'}`);
   }
   if (u.quotes && compareQuotes) {
     out.qres = u.quotes.map((q) => quoteCheck(q, d, u.pins)).filter(Boolean);
