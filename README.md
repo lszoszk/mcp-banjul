@@ -40,9 +40,12 @@ npm test               # smoke test against the published data
 
 ## Notes
 
-Scanned decisions were read by OCR, and the findings of violation are extracted automatically from the
-operative parts: read the paragraph and the PDF before relying on either. The machine translations of
-French-only Commission decisions are unofficial and are left out unless `include_translations` is set.
+Scanned documents were read by OCR. The findings of violation are extracted from the operative parts of
+the Court's judgments by rules, and read from the whole decision by a language model (with the paragraph
+each rests on) for the decisions of the Commission and the ACERWC on the merits; Maputo Protocol findings
+of the Commission come from the operative part. Read the paragraph and the PDF before relying on either.
+The machine translations of French-only documents are unofficial and are left out unless
+`include_translations` is set.
 
-Licence: PolyForm Noncommercial 1.0.0. The decisions are the work of the African Commission and the
-African Court; this project is not affiliated with or endorsed by either body.
+Licence: PolyForm Noncommercial 1.0.0. The documents are the work of the African Commission, the African
+Court and the ACERWC; this project is not affiliated with or endorsed by any of these bodies.

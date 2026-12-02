@@ -29,7 +29,7 @@ const SOURCE_NOTE =
 
 function metaLine(d) {
   return [d.au || d.t, d.num, d.st.join(', '), d.d ? dtext(d) : d.y, d.ia ? 'interprets ' + d.ia.join(', ') : null,
-    d.themes && d.themes.length ? 'themes: ' + d.themes.map((t) => t.name).join(', ') : null, d.lang === 'fr' && !d.mt ? 'in French' : null,
+    d.themes && d.themes.length ? 'themes: ' + d.themes.map((t) => t.name).join(', ') : null, !d.mt && { fr: 'in French', pt: 'in Portuguese', ar: 'in Arabic' }[d.lang] || null,
     d.mt ? 'UNOFFICIAL MACHINE TRANSLATION from the French' : null].filter(Boolean).join(' · ');
 }
 function findingsLine(d) {
@@ -39,7 +39,7 @@ function findingsLine(d) {
   if (d.nv.length) f.push(`no violation: ${d.nv.map((c) => c + ev(c)).join(', ')}`);
   const al = (d.al || []).filter((c) => !d.v.includes(c) && !d.nv.includes(c));
   if (al.length) f.push(`alleged, not decided: ${al.join(', ')}`);
-  const how = d.fs === 'reader' ? 'read from the whole decision by a language model, with the paragraph each rests on' : 'extracted from the operative part';
+  const how = d.fs === 'reader' ? `read from the whole decision by a language model, with the paragraph each rests on${[...d.v, ...d.nv].some((c) => !/^(Charter|ACRWC) /.test(c)) ? '; findings on other instruments extracted from the operative part' : ''}` : 'extracted from the operative part';
   return f.length ? `findings (${how}) and allegations, a research aid: ${f.join('; ')}` : null;
 }
 
