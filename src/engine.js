@@ -1,7 +1,7 @@
 /**
- * Search and citation-check engine of Banjul Researcher, for Node.
+ * Search and citation-check engine of African Charter Researcher, for Node.
  *
- * The same logic as the website (https://lszoszk.github.io/banjul-researcher/, site/template.html in the build
+ * The same logic as the website (https://lszoszk.github.io/african-charter-researcher/, site/template.html in the build
  * folder): query parsing with phrases, OR, NOT, prefix* and field operators; document filters; paragraph scoring;
  * citation finding and checking. It runs on the same data, which it loads from the published site (docs.json and the
  * paragraph shards p*.json), so the assistant and the website give the same results.
@@ -9,7 +9,7 @@
 import https from 'node:https';
 import http from 'node:http';
 
-export const DATA_BASE = (process.env.DATA_BASE || 'https://lszoszk.github.io/banjul-researcher/').replace(/\/?$/, '/');
+export const DATA_BASE = (process.env.DATA_BASE || 'https://lszoszk.github.io/african-charter-researcher/').replace(/\/?$/, '/');
 const REFRESH_MS = Number(process.env.REFRESH_HOURS || 6) * 3600 * 1000;
 
 export const C = { DOCS: [], HEADS: [], INFO: {}, KNOWN: {}, PARAS: [], FOLD: [], BY_ID: {}, NUMIX: {}, OPS_OF: {}, loadedAt: null };

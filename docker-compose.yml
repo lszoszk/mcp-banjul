@@ -11,7 +11,7 @@ services:
     environment:
       - HOST=127.0.0.1
       - PORT=8015
-      - DATA_BASE=${DATA_BASE:-https://lszoszk.github.io/banjul-researcher/}
+      - DATA_BASE=${DATA_BASE:-https://lszoszk.github.io/african-charter-researcher/}
       - MCP_PUBLIC_PREFIX=/banjul-mcp
       - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
       - ASK_DIR=/ask

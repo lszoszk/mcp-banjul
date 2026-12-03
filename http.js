@@ -83,17 +83,17 @@ app.delete('/mcp', methodNotAllowed);
 // A browser pasting the connector address gets a short page; MCP clients get the spec's 405.
 const wantsHtml = (req) => String(req.headers.accept || '').includes('text/html');
 const noticeHtml = (endpoint) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Banjul Researcher connector for AI assistants</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>African Charter Researcher connector for AI assistants</title>
 <style>body{margin:0;background:#f3f5f1;color:#1b2321;font:15px/1.6 ui-monospace,Menlo,monospace;border-top:6px solid #1d5a50}
 main{max-width:640px;margin:0 auto;padding:48px 24px}h1{font:400 30px/1.15 Georgia,serif;margin:0 0 16px}
 p{color:#3b4542;margin:0 0 14px}code{display:block;background:#e9ede6;border:1px solid #c5cdc1;padding:10px 12px;word-break:break-all;user-select:all}
 a{color:#1d5a50}</style></head><body><main>
 <h1>This address is a connector for AI assistants, not a web page.</h1>
 <p>The connector works. Add this address as a custom connector in Claude, or in Claude Code:
-<code>claude mcp add --transport http banjul ${endpoint} --scope user</code></p>
+<code>claude mcp add --transport http african-charter ${endpoint} --scope user</code></p>
 <code>${endpoint}</code>
 <p>Read-only tools: paragraph-level search over the decisions of the African Commission and the African Court on Human and Peoples' Rights and of the ACERWC,
-decisions verbatim with citations, and a citation check. In the browser: <a href="https://lszoszk.github.io/banjul-researcher/">lszoszk.github.io/banjul-researcher</a>.</p>
+decisions verbatim with citations, and a citation check. In the browser: <a href="https://lszoszk.github.io/african-charter-researcher/">lszoszk.github.io/african-charter-researcher</a>.</p>
 </main></body></html>`;
 // the address shown is built from request headers, so each part is checked and the whole is escaped
 const escHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

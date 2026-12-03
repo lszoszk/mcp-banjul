@@ -1,7 +1,7 @@
 {
   "name": "mcp-banjul",
   "version": "1.0.0",
-  "description": "MCP server for Banjul Researcher: paragraph-level search over the decisions of the African Commission and the African Court on Human and Peoples' Rights, verbatim paragraphs with citations, citation check.",
+  "description": "MCP server for African Charter Researcher: paragraph-level search over the decisions of the African Commission and the African Court on Human and Peoples' Rights, verbatim paragraphs with citations, citation check.",
   "type": "module",
   "bin": {
     "mcp-banjul": "index.js"

@@ -1,12 +1,12 @@
 /**
  * mcp-banjul shared server factory (used by index.js = stdio and http.js = Streamable HTTP).
  *
- * Tools over Banjul Researcher (https://lszoszk.github.io/banjul-researcher/): paragraph-level search over the
+ * Tools over African Charter Researcher (https://lszoszk.github.io/african-charter-researcher/): paragraph-level search over the
  * decisions of the African Commission and the judgments, rulings, orders and separate opinions of the African Court
  * on Human and Peoples' Rights, the text of a decision, a citation check, and the filter vocabulary. Every result is
  * the VERBATIM text of the decision with a citation and a link to the PDF page, so any quotation can be checked.
  *
- * Config (env): DATA_BASE (default https://lszoszk.github.io/banjul-researcher/), REFRESH_HOURS (6).
+ * Config (env): DATA_BASE (default https://lszoszk.github.io/african-charter-researcher/), REFRESH_HOURS (6).
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
