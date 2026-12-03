@@ -14,5 +14,11 @@ services:
       - DATA_BASE=${DATA_BASE:-https://lszoszk.github.io/banjul-researcher/}
       - MCP_PUBLIC_PREFIX=/banjul-mcp
       - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
+      - ASK_DIR=/ask
+      - VOYAGE_KEY_FILE=/run/voyage_key
+    # Ask: the vectors built by afhr_pilot_2026-11/ask/embed.py, and the Voyage key (the one of the ECtHR service on this VM), read-only
+    volumes:
+      - ${ASK_HOST_DIR:-/mnt/data2/banjul-ask/out}:/ask:ro
+      - ${VOYAGE_KEY_HOST_FILE:-/home/amuvmuser/echr/data/rag/voyage_key}:/run/voyage_key:ro
     mem_limit: 768m
     mem_reservation: 256m

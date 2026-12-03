@@ -157,7 +157,7 @@ export function parse(q) {
 
 /* ---------- filters and search ---------- */
 // F: { body, state, judge, theme, year_from, year_to, types[], article, finding: any|violation|no_violation, opinions, decisions, soft, co, resolutions: substantive|all|none, translations, lang }
-function docPass(d, F, P) {
+export function docPass(d, F, P) {
   if (d.mt && !F.translations) return false;
   if (F.body && d.b !== F.body) return false;
   if (d.kind === 'opinion' ? !F.opinions : d.kind === 'soft' ? !F.soft : d.kind === 'co' ? !F.co : d.kind === 'res' ? F.resolutions === 'none' : !F.decisions) return false;

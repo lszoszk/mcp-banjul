@@ -9,7 +9,8 @@
 import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildServer, config } from './src/server.js';
-import { ready } from './src/engine.js';
+import { ready, C } from './src/engine.js';
+import { ask } from './src/ask.js';
 ready().then(() => console.error('[banjul] data loaded')).catch((e) => console.error('[banjul] first load failed:', e.message));
 
 const PORT = Number(process.env.PORT || 8015);
@@ -45,6 +46,33 @@ app.post('/mcp', async (req, res) => {
   } catch (err) {
     console.error('[mcp-http] request error:', err);
     if (!res.headersSent) jsonRpcError(res, 500, -32603, 'Internal server error');
+  }
+});
+
+// Ask for the website: POST so that questions do not end up in the proxy's access log; answers allowed from the site only
+const ASK_ORIGINS = new Set(['https://lszoszk.github.io', 'http://localhost:8752', 'http://127.0.0.1:8752']);
+const askCors = (req, res) => {
+  const o = req.headers.origin;
+  if (o && ASK_ORIGINS.has(o)) res.set({ 'Access-Control-Allow-Origin': o, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' });
+};
+app.options('/ask', (req, res) => { askCors(req, res); res.sendStatus(204); });
+app.post('/ask', async (req, res) => {
+  askCors(req, res);
+  const b = req.body || {}, q = String(b.question || '').trim();
+  if (q.length < 3 || q.length > 500) return res.status(400).json({ error: 'The question must have 3 to 500 characters.' });
+  try {
+    await ready();
+    const yr = (v) => (Number.isInteger(+v) && +v > 1900 ? +v : undefined);
+    const F = { body: ['Commission', 'Court', 'Committee'].includes(b.body) ? b.body : undefined, state: b.state ? String(b.state).slice(0, 60) : undefined,
+      year_from: yr(b.year_from), year_to: yr(b.year_to), opinions: true, decisions: true, soft: true, co: true,
+      resolutions: ['all', 'none'].includes(b.resolutions) ? b.resolutions : 'substantive', translations: false, finding: 'any' };
+    const r = await ask(q, F);
+    res.set('Cache-Control', 'no-store').json({ question: r.question, mode: r.mode, reranked: r.reranked, notes: r.notes, data: C.INFO.built,
+      sections: r.sections.map((s) => ({ key: s.key, label: s.label, about: s.about,
+        docs: s.docs.map((x) => ({ id: x.doc.id, score: x.score, paras: x.paras.map((p) => ({ g: p.g, n: p.row[1], page: p.row[2], score: p.score })) })) })) });
+  } catch (e) {
+    console.error('[ask] error:', e.message);
+    res.status(500).json({ error: 'Ask failed; try again later.' });
   }
 });
 

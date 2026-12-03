@@ -11,6 +11,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { C, ready, search, parse, citation, checkText, dtext, BODY, DATA_BASE } from './engine.js';
+import { ask } from './ask.js';
 
 // a search scans every paragraph once per word, and Node runs one request at a time: a query of hundreds of words
 // (seconds of CPU) would hold up everyone else, so queries are kept to what a person would type
@@ -198,6 +199,32 @@ export function buildServer() {
       L.push('', 'A citation marked ok has been matched, not proofread: read the paragraph before relying on it.');
       return ok(L.join('\n'));
     } catch (e) { return errResult(`banjul_check failed: ${e.message}`); }
+  });
+
+  server.registerTool('banjul_ask', {
+    title: 'Ask: search the African human rights system by meaning, by kind and weight of the source',
+    description: SOURCE_NOTE + 'Search by meaning for a question in plain language (any wording, also French): finds the paragraphs that answer it even without the same words, by their voyage-4-large vectors together with a word search, reranked by Voyage rerank-3. Results come in sections by the kind and weight of the source, in this order: case law (decisions and judgments of the African Commission, the African Court and the ACERWC, and advisory opinions), separate opinions, general comments and guidelines, concluding observations, resolutions (soft law that weighs less than decisions). Each section lists up to five documents with their best paragraphs VERBATIM, a citation and the doc_id for banjul_get_decision; a section appears only if a paragraph reaches a minimum relevance. When you answer, say which kind of source supports each point. For exact words, phrases or operators use banjul_search.',
+    inputSchema: {
+      question: z.string().min(3).max(500).describe('The question, e.g. "Can a State impose the death penalty as a mandatory sentence?", "eviction of an indigenous community from its ancestral land".'),
+      body: filterSchema.body, state: filterSchema.state, year_from: filterSchema.year_from, year_to: filterSchema.year_to, resolutions: filterSchema.resolutions,
+    },
+  }, async (a) => {
+    try {
+      await ready();
+      const F = { body: a.body, state: a.state, year_from: a.year_from, year_to: a.year_to, opinions: true, decisions: true, soft: true, co: true, resolutions: a.resolutions || 'substantive', translations: false, finding: 'any' };
+      const r = await ask(a.question, F);
+      const L = [`Ask (${r.mode}${r.reranked ? ', reranked' : ''}): ${r.question}`];
+      r.notes.forEach((n) => L.push(`note: ${n}`));
+      for (const s of r.sections) {
+        L.push('', `## ${s.label} — ${s.about}`);
+        if (!s.docs.length) { L.push('(nothing relevant enough)'); continue; }
+        s.docs.forEach((x, k) => {
+          L.push(`${k + 1}. ${citation(x.doc, null)} [doc_id ${x.doc.id}${x.score != null ? `, relevance ${x.score.toFixed(2)}` : ''}]`);
+          x.paras.forEach((p) => L.push(`   ${where(p.row)}${p.row[2] ? ` (PDF p. ${p.row[2]})` : ''}: ${p.row[4]}`));
+        });
+      }
+      return ok(L.join('\n'));
+    } catch (e) { return errResult(`banjul_ask failed: ${e.message}`); }
   });
 
   server.registerTool('banjul_facets', {
