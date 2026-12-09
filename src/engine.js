@@ -59,7 +59,7 @@ export async function load() {
   const BY_ID = {}, NUMIX = {}, OPS_OF = {}, STATES = new Set();
   DOCS.forEach((d, i) => {
     d.i = i; d.fst = fold(d.st.join(' | ')); d.cst = new Set(d.st.map(canonSt)); d.cst.forEach((x) => STATES.add(x)); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
-    d.themes = (d.th || []).map(([t, n]) => ({ name: (data.themes || [])[t][0], para: n })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
+    d.themes = (d.th || []).map(([t, n]) => ({ name: (data.themes || [])[t][0], para: n, uhri: (data.uhri || [])[t] || null })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
     const [a, b] = d.name.split(' v '); d.appTok = nameTokens((a || '') + ' ' + (NAME_ALIAS[d.num] || '')); d.respFold = fold(b || '');
     BY_ID[d.id] = d;
     if (d.dec) (OPS_OF[d.dec] = OPS_OF[d.dec] || []).push(i);
@@ -71,7 +71,7 @@ export async function load() {
     });
   });
   DOCS.forEach((d) => { d.ncb = (d.cb || []).length; d.fct = fold((d.ct || []).map(([b]) => DOCS[b].num + ' ' + DOCS[b].name).join(' | ')); });
-  Object.assign(C, { DOCS, STATES, THEMES: data.themes || [], HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
+  Object.assign(C, { DOCS, STATES, THEMES: data.themes || [], UHRI: data.uhri || [], UC: data.uc || {}, HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
   return C;
 }
 

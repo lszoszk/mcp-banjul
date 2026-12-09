@@ -33,6 +33,15 @@ function metaLine(d) {
     d.themes && d.themes.length ? 'themes: ' + d.themes.map((t) => t.name).join(', ') : null, !d.mt && { fr: 'in French', pt: 'in Portuguese', ar: 'in Arabic' }[d.lang] || null,
     d.mt ? 'UNOFFICIAL MACHINE TRANSLATION from the French' : null].filter(Boolean).join(' · ');
 }
+// the decision's themes as labels of the UN's Universal Human Rights Index (UHRI), for searches of UN recommendations
+// (for instance with the UN Human Rights Database connector's search_recommendations: same labels, country as UHRI writes it)
+function uhriLine(d) {
+  const th = new Set(), gr = new Set();
+  for (const t of d.themes || []) if (t.uhri) { t.uhri[1].forEach((x) => th.add(x)); t.uhri[2].forEach((x) => gr.add(x)); }
+  if (!th.size && !gr.size) return null;
+  const cs = [...new Set(d.st.map((s) => C.UC[s]).filter(Boolean))];
+  return `Same subjects in the UN's Universal Human Rights Index (UHRI): ${th.size ? 'themes ' + [...th].join('; ') : ''}${th.size && gr.size ? ' · ' : ''}${gr.size ? 'affected persons ' + [...gr].join('; ') : ''}${cs.length ? ` · UHRI country: ${cs.join(', ')}` : ''}`;
+}
 function findingsLine(d) {
   const f = [];
   const ev = (c) => (d.ev && d.ev[c] != null ? ` (para ${d.ev[c]})` : '');
@@ -136,6 +145,7 @@ export function buildServer() {
       const L = [citation(d, null), BODY[d.b], metaLine(d)];
       if (d.sess) L.push(`session: ${d.sess}`);
       const f = findingsLine(d); if (f) L.push(f);
+      const u = uhriLine(d); if (u) L.push(u);
       if (d.mt && C.BY_ID[d.orig]) L.push(`This is an UNOFFICIAL machine translation. Quote the French original: doc_id ${d.orig}.`);
       if (d.tr) L.push(`An unofficial English machine translation exists: doc_id ${d.tr}.`);
       if (d.dec && C.BY_ID[d.dec]) L.push(`Separate opinion on: ${citation(C.BY_ID[d.dec], null)} (doc_id ${d.dec})`);
@@ -246,6 +256,7 @@ export function buildServer() {
         '', 'most cited (decisions citing them): ' + docs.filter((d) => d.ncb && d.kind !== 'soft').sort((a, b) => b.ncb - a.ncb).slice(0, 15).map((d) => `${d.name}, ${d.t.toLowerCase()}, ${d.y} [${d.id}] (${d.ncb})`).join('; '),
         '', "general comments and guidelines of the Commission and the ACERWC (decisions citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.b === 'Committee' ? 'ACERWC: ' : ''}${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
         '', 'theme (decisions, read by a language model or following from an article found violated): ' + cnt((d) => (d.kind === 'decision' ? d.themes.map((t) => t.name) : [])).map(([k, n]) => `${k} (${n})`).join(', '),
+        '', 'theme → the same subjects in the UN\'s Universal Human Rights Index (UHRI: themes; affected persons): ' + C.THEMES.map(([n], i) => { const u = C.UHRI[i]; return u && (u[1].length || u[2].length) ? `${n} → ${[...u[1], ...u[2].map((g) => g + ' (persons)')].join('; ')}` : `${n} → none`; }).join(' | '),
         '', 'judge (separate opinions and declarations of the Court): ' + cnt((d) => (d.aus ? d.aus.split(' · ')[1].split(', ') : [])).map(([k, n]) => `${k} (${n})`).join(', '),
       ];
       return ok(L.join('\n'));
