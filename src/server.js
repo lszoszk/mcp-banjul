@@ -36,11 +36,12 @@ function metaLine(d) {
 // the decision's themes as labels of the UN's Universal Human Rights Index (UHRI), for searches of UN recommendations
 // (for instance with the UN Human Rights Database connector's search_recommendations: same labels, country as UHRI writes it)
 function uhriLine(d) {
-  const th = new Set(), gr = new Set();
-  for (const t of d.themes || []) if (t.uhri) { t.uhri[1].forEach((x) => th.add(x)); t.uhri[2].forEach((x) => gr.add(x)); }
+  const th = new Set(), gr = new Set(), read = d.uhri && d.uhri.length;
+  if (read) d.uhri.forEach((u) => (u.group ? gr : th).add(u.label + (u.para != null ? ` (para ${u.para})` : '')));
+  else for (const t of d.themes || []) if (t.uhri) { t.uhri[1].forEach((x) => th.add(x)); t.uhri[2].forEach((x) => gr.add(x)); }
   if (!th.size && !gr.size) return null;
   const cs = [...new Set(d.st.map((s) => C.UC[s]).filter(Boolean))];
-  return `Same subjects in the UN's Universal Human Rights Index (UHRI): ${th.size ? 'themes ' + [...th].join('; ') : ''}${th.size && gr.size ? ' · ' : ''}${gr.size ? 'affected persons ' + [...gr].join('; ') : ''}${cs.length ? ` · UHRI country: ${cs.join(', ')}` : ''}`;
+  return `Same subjects in the UN's Universal Human Rights Index (UHRI${read ? ', read in the document by a language model' : ', equivalents of its themes'}): ${th.size ? 'themes ' + [...th].join('; ') : ''}${th.size && gr.size ? ' · ' : ''}${gr.size ? 'affected persons ' + [...gr].join('; ') : ''}${cs.length ? ` · UHRI country: ${cs.join(', ')}` : ''}`;
 }
 function findingsLine(d) {
   const f = [];
@@ -56,7 +57,7 @@ function findingsLine(d) {
 const filterSchema = {
   body: z.enum(['Commission', 'Court', 'Committee']).optional().describe('Only the African Commission, only the African Court, or only the African Committee of Experts on the Rights and Welfare of the Child (Committee, ACERWC).'),
   state: z.string().optional().describe('Respondent State, e.g. Tanzania, Kenya, "Côte d\'Ivoire".'),
-  theme: z.string().optional().describe('Decisions with a theme (substring of its name), e.g. "death penalty", "indigenous", "exhaustion of local remedies"; banjul_facets lists the themes. Themes were read by a language model from each decision (with a verified quotation) or follow from an article found violated: a research aid.'),
+  theme: z.string().optional().describe('Documents with a theme (substring of its name), e.g. "death penalty", "indigenous", "exhaustion of local remedies"; banjul_facets lists the themes. Themes were read by a language model from each decision, resolution and concluding observations (with a verified quotation), follow from an article found violated, or were set by hand for general comments and guidelines: a research aid.'),
   judge: z.string().optional().describe('Separate opinions and declarations by a judge of the Court (surname), e.g. "Ben Achour", "Niyungeko", "Bensaoula".'),
   year_from: z.number().int().optional(),
   year_to: z.number().int().optional(),
@@ -255,7 +256,7 @@ export function buildServer() {
         '', 'article (decisions with a finding; Charter unless named): ' + cnt((d) => [...d.codes]).map(([k, n]) => `${k.replace(/^Charter /, '')} (${n})`).join(', '),
         '', 'most cited (decisions citing them): ' + docs.filter((d) => d.ncb && d.kind !== 'soft').sort((a, b) => b.ncb - a.ncb).slice(0, 15).map((d) => `${d.name}, ${d.t.toLowerCase()}, ${d.y} [${d.id}] (${d.ncb})`).join('; '),
         '', "general comments and guidelines of the Commission and the ACERWC (decisions citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.b === 'Committee' ? 'ACERWC: ' : ''}${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
-        '', 'theme (decisions, read by a language model or following from an article found violated): ' + cnt((d) => (d.kind === 'decision' ? d.themes.map((t) => t.name) : [])).map(([k, n]) => `${k} (${n})`).join(', '),
+        '', 'theme (documents with it: decisions, resolutions, concluding observations, general comments and guidelines; read by a language model, following from an article found violated, or set by hand): ' + cnt((d) => d.themes.map((t) => t.name)).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'theme → the same subjects in the UN\'s Universal Human Rights Index (UHRI: themes; affected persons): ' + C.THEMES.map(([n], i) => { const u = C.UHRI[i]; return u && (u[1].length || u[2].length) ? `${n} → ${[...u[1], ...u[2].map((g) => g + ' (persons)')].join('; ')}` : `${n} → none`; }).join(' | '),
         '', 'judge (separate opinions and declarations of the Court): ' + cnt((d) => (d.aus ? d.aus.split(' · ')[1].split(', ') : [])).map(([k, n]) => `${k} (${n})`).join(', '),
       ];

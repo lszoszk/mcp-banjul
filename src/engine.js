@@ -60,6 +60,7 @@ export async function load() {
   DOCS.forEach((d, i) => {
     d.i = i; d.fst = fold(d.st.join(' | ')); d.cst = new Set(d.st.map(canonSt)); d.cst.forEach((x) => STATES.add(x)); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
     d.themes = (d.th || []).map(([t, n]) => ({ name: (data.themes || [])[t][0], para: n, uhri: (data.uhri || [])[t] || null })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
+    d.uhri = (d.uh || []).map(([i, n]) => ({ label: data.ul[i][0], group: data.ul[i][1] === 'g', para: n }));   // UHRI labels read in the document
     const [a, b] = d.name.split(' v '); d.appTok = nameTokens((a || '') + ' ' + (NAME_ALIAS[d.num] || '')); d.respFold = fold(b || '');
     BY_ID[d.id] = d;
     if (d.dec) (OPS_OF[d.dec] = OPS_OF[d.dec] || []).push(i);
