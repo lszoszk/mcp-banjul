@@ -130,7 +130,7 @@ export function buildServer() {
 
   server.registerTool('banjul_get_decision', {
     title: 'Get a decision: metadata, findings and verbatim paragraphs',
-    description: SOURCE_NOTE + 'Full record of one decision, general comment, guidelines or concluding observations by doc_id (from banjul_search): metadata, findings, separate opinions or the decision an opinion belongs to, the decisions, general comments and guidelines it cites and the decisions that cite it (with paragraphs), and the VERBATIM paragraphs, optionally a range of paragraph numbers or the operative part only. Long decisions are returned in pages of at most 80 paragraphs: use offset (the reply gives the value for the next page).',
+    description: SOURCE_NOTE + 'Full record of one decision, general comment, guidelines or concluding observations by doc_id (from banjul_search): metadata, findings, separate opinions or the decision an opinion belongs to, the decisions, general comments and guidelines it cites and the decisions that cite it (with paragraphs), and the VERBATIM paragraphs (with the footnotes each paragraph holds), optionally a range of paragraph numbers or the operative part only. Long decisions are returned in pages of at most 80 paragraphs: use offset (the reply gives the value for the next page).',
     inputSchema: {
       doc_id: z.string().describe('e.g. AfCHPR-D604 or ACHPR-ohebxf4guq-0'),
       from_para: z.number().int().optional().describe('First paragraph number to return.'),
@@ -177,6 +177,7 @@ export function buildServer() {
         if (d.op >= 0 && i === d.s + d.op) L.push('--- operative part ---');
         if (row[3] && row[3] !== lastHead) { L.push(`[section: ${C.HEADS[row[3]]}]`); lastHead = row[3]; }
         L.push(`${where(row)}${row[2] === 0 ? '' : ` (PDF p. ${row[2]})`}: ${row[4]}`);
+        if (row[5]) [...new Map(row[5].map((x) => [x[1], x[2]]))].forEach(([n, t]) => L.push(`   footnote ${n}: ${t}`));
       }
       if (off && !shown.length) L.push(`No paragraphs after offset ${off}: the selection has ${rows.length}.`);
       if (rows.length > off + shown.length) L.push('', `${rows.length - off - shown.length} more paragraphs: call again with the same arguments and offset = ${off + shown.length}.`);
