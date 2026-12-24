@@ -37,7 +37,7 @@ function metaLine(d) {
 // (for instance with the UN Human Rights Database connector's search_recommendations: same labels, country as UHRI writes it)
 function uhriLine(d) {
   const th = new Set(), gr = new Set(), read = d.uhri && d.uhri.length;
-  if (read) d.uhri.forEach((u) => (u.group ? gr : th).add(u.label + (u.para != null ? ` (para ${u.para})` : '')));
+  if (read) d.uhri.forEach((u) => (u.group ? gr : th).add(u.label + (u.para != null ? ` (para ${u.para})` : u.at != null ? ` (${where(C.PARAS[d.s + u.at])})` : '')));
   else for (const t of d.themes || []) if (t.uhri) { t.uhri[1].forEach((x) => th.add(x)); t.uhri[2].forEach((x) => gr.add(x)); }
   if (!th.size && !gr.size) return null;
   const cs = [...new Set(d.st.map((s) => C.UC[s]).filter(Boolean))];
@@ -45,7 +45,7 @@ function uhriLine(d) {
 }
 function findingsLine(d) {
   const f = [];
-  const ev = (c) => (d.ev && d.ev[c] != null ? ` (para ${d.ev[c]})` : '');
+  const ev = (c) => (d.ev && d.ev[c] != null ? ` (para ${d.ev[c]})` : d.ek && d.ek[c] != null ? ` (${where(C.PARAS[d.s + d.ek[c]])})` : '');
   if (d.v.length) f.push(`violation: ${d.v.map((c) => c + ev(c)).join(', ')}`);
   if (d.nv.length) f.push(`no violation: ${d.nv.map((c) => c + ev(c)).join(', ')}`);
   const al = (d.al || []).filter((c) => !d.v.includes(c) && !d.nv.includes(c));
@@ -82,11 +82,11 @@ export function buildServer() {
   server.registerTool('banjul_search', {
     title: 'Search the African Commission, Court and ACERWC (paragraph level)',
     description: SOURCE_NOTE +
-      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word (also NOT or - before state:, case:, judge:, cites:, theme:); prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya (a whole name: state:Niger is not Nigeria), case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (decisions citing a decision, a general comment or guidelines), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
+      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word (also NOT or - before state:, case:, judge:, cites:, theme:); prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya (a whole name: state:Niger is not Nigeria), case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (documents citing a decision, a general comment, guidelines or a resolution), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
     inputSchema: {
       query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola. At most 500 characters and 20 words or phrases.'),
       group: z.enum(['decision', 'paragraph']).default('paragraph').describe('paragraph = best paragraphs across decisions; decision = one entry per decision with its best paragraphs.'),
-      sort: z.enum(['rel', 'new', 'old', 'cited']).optional().describe('rel = relevance (default with words), new = newest first, old = oldest first, cited = most cited by other decisions first (leading cases).'),
+      sort: z.enum(['rel', 'new', 'old', 'cited']).optional().describe('rel = relevance (default with words), new = newest first, old = oldest first, cited = most cited by other documents first (leading cases).'),
       limit: z.number().int().min(1).max(50).default(10),
       offset: z.number().int().min(0).default(0),
       ...filterSchema,
@@ -119,7 +119,7 @@ export function buildServer() {
         if (a.group === 'decision' && x.hits.length > 3) L.push(`${x.hits.length} matching paragraphs in this decision; the best 3:`);
         for (const h of hs) {
           const row = C.PARAS[h.i], head = C.HEADS[row[3]];
-          L.push(`— ${where(row)}${head ? ` [section: ${head}]` : ''}${d.op >= 0 && h.i >= d.s + d.op ? ' [operative part]' : ''}: ${row[4]}`);
+          L.push(`— ${where(row)}${head ? ` [section: ${head}]` : ''}${d.op >= 0 && h.i >= d.s + d.op && h.i < d.s + (d.oz || d.c) ? ' [operative part]' : ''}: ${row[4]}`);
         }
         L.push(`[doc_id: ${d.id} · ${C.PARAS[hs[0].i][2] === 0 ? `web page: ${d.url}` : `PDF page ${C.PARAS[hs[0].i][2]}: ${pdf(d, C.PARAS[hs[0].i][2])}`} · ${app(d)}]`, '');
       });
@@ -148,6 +148,7 @@ export function buildServer() {
       const f = findingsLine(d); if (f) L.push(f);
       const u = uhriLine(d); if (u) L.push(u);
       if (d.mt && C.BY_ID[d.orig]) L.push(`This is an UNOFFICIAL machine translation. Quote the French original: doc_id ${d.orig}.`);
+      if (d.sup) L.push(d.sup[1] ? `${d.sup[0]} ${d.sup[1]}: ${d.sup[2]}` : d.sup[0]);
       if (d.tr) L.push(`An unofficial English machine translation exists: doc_id ${d.tr}.`);
       if (d.dec && C.BY_ID[d.dec]) L.push(`Separate opinion on: ${citation(C.BY_ID[d.dec], null)} (doc_id ${d.dec})`);
       const ops = (C.OPS_OF[d.id] || []).map((i) => C.DOCS[i]);
@@ -158,14 +159,16 @@ export function buildServer() {
       const cd = (d.ct || []).filter(([b]) => !instr(C.DOCS[b].kind)), cs = (d.ct || []).filter(([b]) => instr(C.DOCS[b].kind));
       if (cd.length) L.push(`Cites ${cd.length} decision(s) of the Commission or the Court (found automatically): ${cd.slice(0, 40).map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}${cd.length > 40 ? '; …' : ''}`);
       if (cs.length) L.push(`Cites ${cs.length} general comment(s), guidelines or resolutions (found automatically): ${cs.map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}`);
-      if (d.cb && d.cb.length) L.push(`Cited by ${d.cb.length} decision(s) (found automatically): ${d.cb.slice(0, 40).map(([a, ks]) => `${short(C.DOCS[a])} at ${ks.map((k) => lab(C.DOCS[a], k)).join(', ')}`).join('; ')}${d.cb.length > 40 ? '; …' : ''}`);
+      const law = (k) => k === 'decision' || k === 'opinion', by = (arr, what) => { if (arr.length) L.push(`Cited by ${arr.length} ${what} (found automatically): ${arr.slice(0, 40).map(([a, ks]) => `${short(C.DOCS[a])} at ${ks.map((k) => lab(C.DOCS[a], k)).join(', ')}`).join('; ')}${arr.length > 40 ? '; …' : ''}`); };
+      by((d.cb || []).filter(([a]) => law(C.DOCS[a].kind)), 'decision(s) and separate opinion(s)');
+      by((d.cb || []).filter(([a]) => !law(C.DOCS[a].kind)), 'resolution(s) and other document(s)');
       L.push(`PDF: ${d.url} · website: ${app(d)} · text from ${d.src === 'ocr' ? 'OCR of a scan' : "the PDF's text layer"}`, '');
       const opOnly = a.operative_only && d.op >= 0;
       if (a.operative_only && d.op < 0) L.push('No operative part was detected in this decision; all paragraphs follow.');
       const rows = [];
       for (let i = d.s; i < d.s + d.c; i++) {
         const row = C.PARAS[i];
-        if (opOnly && i < d.s + d.op) continue;
+        if (opOnly && (i < d.s + d.op || i >= d.s + (d.oz || d.c))) continue;
         if (a.from_para != null && row[1] != null && row[1] < a.from_para) continue;
         if (a.to_para != null && row[1] != null && row[1] > a.to_para) continue;
         rows.push(i);
@@ -255,8 +258,8 @@ export function buildServer() {
         '', 'type: ' + cnt((d) => `${d.b}: ${d.t}`).map(([k, n]) => `${k} (${n})`).join('; '),
         '', 'state: ' + cnt((d) => d.st).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'article (decisions with a finding; Charter unless named): ' + cnt((d) => [...d.codes]).map(([k, n]) => `${k.replace(/^Charter /, '')} (${n})`).join(', '),
-        '', 'most cited (decisions citing them): ' + docs.filter((d) => d.ncb && d.kind !== 'soft').sort((a, b) => b.ncb - a.ncb).slice(0, 15).map((d) => `${d.name}, ${d.t.toLowerCase()}, ${d.y} [${d.id}] (${d.ncb})`).join('; '),
-        '', "general comments and guidelines of the Commission and the ACERWC (decisions citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.b === 'Committee' ? 'ACERWC: ' : ''}${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
+        '', 'most cited (documents citing them): ' + docs.filter((d) => d.ncb && d.kind === 'decision').sort((a, b) => b.ncb - a.ncb).slice(0, 15).map((d) => `${d.name}, ${d.t.toLowerCase()}, ${d.y} [${d.id}] (${d.ncb})`).join('; '),
+        '', "general comments and guidelines of the Commission and the ACERWC (documents citing them): " + docs.filter((d) => d.kind === 'soft').sort((a, b) => (b.ncb - a.ncb) || (a.i - b.i)).map((d) => `${d.b === 'Committee' ? 'ACERWC: ' : ''}${d.name}${d.y ? ', ' + d.y : ''} [${d.id}] (${d.ncb})`).join('; '),
         '', 'theme (documents with it: decisions, resolutions, concluding observations, general comments and guidelines; read by a language model, following from an article found violated, or set by hand): ' + cnt((d) => d.themes.map((t) => t.name)).map(([k, n]) => `${k} (${n})`).join(', '),
         '', 'theme → the same subjects in the UN\'s Universal Human Rights Index (UHRI: themes; affected persons): ' + C.THEMES.map(([n], i) => { const u = C.UHRI[i]; return u && (u[1].length || u[2].length) ? `${n} → ${[...u[1], ...u[2].map((g) => g + ' (persons)')].join('; ')}` : `${n} → none`; }).join(' | '),
         '', 'judge (separate opinions and declarations of the Court): ' + cnt((d) => (d.aus ? d.aus.split(' · ')[1].split(', ') : [])).map(([k, n]) => `${k} (${n})`).join(', '),
