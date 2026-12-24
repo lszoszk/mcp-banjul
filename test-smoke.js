@@ -28,13 +28,17 @@ const calls = [
   ['banjul_search', { query: '"recourse and fair trial"', type: ['resolution'], limit: 1 }],
   ['banjul_search', { query: '', theme: 'indigenous', body: 'Commission', limit: 2 }],
   ['banjul_check', { text: 'The Commission held that all rights "generate at least four levels of duties for a State that undertakes to adhere to a rights regime" (SERAC v Nigeria, Communication 155/96, para 44). See also Kenyan Citizens Forum v Kenya, Communication 999/19.' }],
+  // the date after the number decides which judgment of the case is meant, and the name after the date is the same citation
+  ['banjul_check', { text: 'Application No. 007/2013. Judgment of 4/07/2019 (Reparations), Mohamed Abubakari v. United Republic of Tanzania, § 21.' }, /^1 citations: 1 ok[^]*judgment \(reparations\) of 4 July 2019/],
+  ['banjul_check', { text: 'Application No. 006/2013. Judgment of 04/06/19 (Reparations), Wilfred Onyango Nganyi and Others v. Tanzania.' }, /no decision of 2019-06-04 in this case/],
 ];
 let failed = 0;
-for (const [name, args] of calls) {
+for (const [name, args, want] of calls) {
   const r = await client.callTool({ name, arguments: args });
   const text = r.content[0].text;
-  if (r.isError) failed++;
-  console.log(`=== ${name} ${r.isError ? 'ERROR' : 'ok'}\n${text.slice(0, 700)}\n`);
+  const bad = r.isError || (want && !want.test(text));
+  if (bad) failed++;
+  console.log(`=== ${name} ${bad ? 'ERROR' : 'ok'}\n${text.slice(0, 700)}\n`);
 }
 await client.close();
 process.exit(failed ? 1 : 0);

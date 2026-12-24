@@ -269,6 +269,11 @@ const BARE_COURT = /(?<![\d/])(\d{3})\/((?:19|20)\d{2})(?![\d/])/g;
 const REQ_RE = /\bRequests?\s*(?:for\s+(?:an\s+)?Advisory\s+Opinion\s*)?(?:Nos?\.?|N[°o]s?\.?)?\s*(\d{3})\s*\/\s*(\d{4})/gi;  // advisory opinions
 const ACERWC_RE = /\bCommunications?\s*(?:Nos?\.?\s*)?(\d{1,4})\s*\/\s*Com\s*\/\s*\d{1,4}\s*\/\s*\d{4}/gi;  // 'Communication No. 0021/Com/003/2022'
 const MON = 'January|February|March|April|May|June|July|August|September|October|November|December';
+// a date, also as the Court writes it: '4/07/2019' (day/month/year)
+const DATE = `(?<![\\d/])(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MON}),?\\s+(\\d{4})|(\\d{1,2})/(\\d{1,2})/(\\d{4}|\\d{2}))(?![\\d/])`, DATE_RE = new RegExp(DATE, 'i');
+const isoDate = (m) => { const mo = m[5] ? +m[5] : MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase()) + 1, y = m[3] || (m[6].length === 2 ? (+m[6] > 80 ? '19' : '20') + m[6] : m[6]); return mo < 13 ? `${y}-${String(mo).padStart(2, '0')}-${(m[1] || m[4]).padStart(2, '0')}` : null; };
+// the date and the kind of decision after a number, before the name: 'Application No. 007/2013. Judgment of 4/07/2019 (Reparations), X v. Y'
+const HEAD_RE = new RegExp(`^[\\s.,:)–-]*(?:Judge?ment|Ruling|Order|Decision)\\s+(?:(?:of|on|dated)\\s+)*${DATE}(?:,?\\s*(?:\\([^()]{1,60}\\)|(?:on|for)\\s+(?:the\\s+)?(?:provisional measures|preliminary objections?|merits|reparations?|admissibility|jurisdiction)))*`, 'i');
 // a pinpoint, also a list or ranges: 'para 44', 'paras 44-46', 'paras 44, 52 and 60' (not '44, 13 March 2014')
 const PIN_RE = new RegExp(`(?:\\bparas?\\.?|\\bparagraphs?|§§?)\\s*(\\d+(?:\\s*(?:-|–|to)\\s*\\d+)?(?:\\s*(?:,|and|&)\\s*\\d{1,3}(?![\\d/]|\\s*(?:${MON}))(?:\\s*(?:-|–|to)\\s*\\d{1,3})?)*)`, 'i');
 function parsePins(u, s) {
@@ -325,9 +330,12 @@ function findCitations(text) {
   for (const m of text.matchAll(SHORT_RE)) anchors.push({ type: 'short', start: m.index, end: m.index + m[0].length, key: m[1] });
   anchors.sort((a, b) => a.start - b.start);
   const units = [];
-  for (const a of anchors) {
-    const u = units[units.length - 1];
-    if (u && a.type !== 'name' && a.type !== 'short' && a.start - u.end < 90 && !/[;]|\.\s+\p{Lu}/u.test(text.slice(u.end, a.start + 1)) && (!u.kind || u.kind === a.type) && (u.nums.length === 0 || u.type !== 'name')) {
+  // the HEAD_RE part between a number that ends at 'end' and the name right after it, if there is one
+  const headTo = (end, b) => { const h = b && b.type === 'name' && HEAD_RE.exec(text.slice(end, b.start)); return h && /^[\s,.:–-]*$/.test(text.slice(end + h[0].length, b.start)) ? h[0] : null; };
+  for (const [k, a] of anchors.entries()) {
+    const u = units[units.length - 1], head = u && u.nums.length && !u.app && headTo(u.end, a);
+    if (head) { Object.assign(u, { app: a.app, resp: a.resp, end: a.end, head }); continue; }  // number, date, name: one citation
+    if (u && !u.head && !(u.nums.length && HEAD_RE.test(text.slice(u.end, a.start))) && !(a.nums && headTo(a.end, anchors[k + 1])) && a.type !== 'name' && a.type !== 'short' && a.start - u.end < 90 && !/[;]|\.\s+\p{Lu}/u.test(text.slice(u.end, a.start + 1)) && (!u.kind || u.kind === a.type) && (u.nums.length === 0 || u.type !== 'name')) {
       u.nums.push(...a.nums); u.end = a.end; u.kind = u.kind || a.type; continue;
     }
     if (u && a.start < u.end) continue;
@@ -336,20 +344,22 @@ function findCitations(text) {
   units.forEach((u, k) => {
     const nextStart = k + 1 < units.length ? units[k + 1].start : text.length;
     let tail = text.slice(u.end, Math.min(nextStart, u.end + 180));
-    const stop = tail.search(/;|\n|\)\s*[.;,]?\s*$|\.\s+(?=\p{Lu})/u); if (stop >= 0) tail = tail.slice(0, stop + 1);
+    const head = u.head || (u.nums.length && HEAD_RE.exec(tail) || [''])[0], from = u.head ? 0 : head.length;  // the full stop before 'Judgment of' does not end the citation
+    const stop = tail.slice(from).search(/;|\n|\)\s*[.;,]?\s*$|\.\s+(?=\p{Lu})/u); if (stop >= 0) tail = tail.slice(0, from + stop + 1);
     u.end2 = u.end + tail.length;
     const pin = PIN_RE.exec(tail);
-    let last = 0;
-    for (const re of [PIN_RE, /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}/i,
+    let last = from;
+    for (const re of [PIN_RE, DATE_RE,
       /\(\d{4}\)/, /\b(?:provisional measures|reparations?|merits|admissibility|jurisdiction|review|interpretation|(?:separate|dissenting) opinion)\b/i]) {
       const mm = re.exec(tail); if (mm && mm.index < 120) last = Math.max(last, mm.index + mm[0].length);
     }
     u.endShow = u.end + last;
     parsePins(u, pin && pin[1]);
-    const dm = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i.exec(tail);
-    u.date = dm ? `${dm[3]}-${String(MONTHS.findIndex((x) => x.toLowerCase() === dm[2].toLowerCase()) + 1).padStart(2, '0')}-${dm[1].padStart(2, '0')}` : null;
-    const ym = /\((\d{4})\)|\b(?:19|20)\d{2}\b/.exec(tail.replace(/\d{3}\/\d{4}/g, '')); u.year = dm ? +dm[3] : ym ? +(ym[1] || ym[0]) : null;
-    u.kw = (/(provisional measures)/i.exec(tail) || /(reparations?)/i.exec(tail) || /(merits)/i.exec(tail) || /(admissibility|jurisdiction)/i.exec(tail) || /(review|interpretation)/i.exec(tail) || /(separate|dissenting) opinion/i.exec(tail) || [])[1] || null;
+    const dm = DATE_RE.exec(head) || DATE_RE.exec(tail);
+    u.date = dm ? isoDate(dm) : null;
+    const ym = /\((\d{4})\)|\b(?:19|20)\d{2}\b/.exec(tail.replace(/\d{3}\/\d{4}/g, '')); u.year = u.date ? +u.date.slice(0, 4) : ym ? +(ym[1] || ym[0]) : null;
+    const kindIn = (s) => (/(provisional measures)/i.exec(s) || /(reparations?)/i.exec(s) || /(merits)/i.exec(s) || /(admissibility|jurisdiction)/i.exec(s) || /(review|interpretation)/i.exec(s) || /(separate|dissenting) opinion/i.exec(s) || [])[1] || null;
+    u.kw = kindIn(head) || kindIn(tail);
   });
   const quotes = [...text.matchAll(/[“"«]([^“”"«»]{12,800})[”"»]/g)].map((m) => ({ start: m.index, end: m.index + m[0].length, q: m[1] }));
   for (const q of quotes) {
