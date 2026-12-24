@@ -34,6 +34,11 @@ const calls = [
   // the year given for the decision: a wrong one is flagged; the year of a law report's volume is not one
   ['banjul_check', { text: 'SERAC v Nigeria (2007), para 44.' }, /^1 citations: 0 ok, 1 to check[^]*no decision of 2007 in this case; the dates here are 2001/],
   ['banjul_check', { text: 'Media Rights Agenda v Nigeria (2000) AHRLR 200 (ACHPR 1998), para 54.' }, /^1 citations: 1 ok[^]*\(1998\)/],
+  ['banjul_check', { text: 'SERAC v Nigeria, 27 October 2001, para 44.' }, /^1 citations: 1 ok/],  // only the year of this decision is kept here
+  // a case cited by another name than the one kept here, and a name of several cases
+  ['banjul_check', { text: "In Blaise Ilboudo and Mouvement Burkinabè des Droits de l'Homme et des Peuples v. Burkina Faso (merits) (2014) 1 AfCLR 219, § 68." }, /^1 citations: 1 ok[^]*013\/2011/],
+  ['banjul_check', { text: 'Socio-Economic Rights and Accountability Project v Nigeria (2010), para 60.' }, /^1 citations: 1 ok[^]*338\/07/],
+  ['banjul_check', { text: 'Mulindahabi v Rwanda, § 20.' }, /add the number, the date or the kind of decision/],
 ];
 let failed = 0;
 for (const [name, args, want] of calls) {

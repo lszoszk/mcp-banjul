@@ -42,7 +42,8 @@ export const BODY = { Court: "African Court on Human and Peoples' Rights", Commi
 
 const STOPN = new Set('and of the for on behalf de des du la le et others other another v republic united federal democratic kingdom state'.split(' '));
 // full names of applicants that the sources give only in short ('SERAC v Nigeria')
-const NAME_ALIAS = { 'Communication 155/96': 'Social and Economic Rights Action Center and the Center for Economic and Social Rights' };
+// the other names of a case (build_site.py, NAMES), by number; the ACERWC's and the advisory requests' numbers are not those of the Court
+const otherNames = (d, names) => (/\/Com\/|^Request/.test(d.num) ? '' : (d.num.match(/\d+\/\d+/g) || []).map((n) => names[n] || '').join(' '));
 // one spelling for the words that vary ('Centre'/'Center', 'Democratic Republic of the Congo'/'DRC')
 const NORM_W = { centre: 'center', organisation: 'organization', defence: 'defense' };
 const nameTokens = (s) => fold(s).replace(/democratic republic of (?:the )?congo|\bdr congo\b/g, 'drc').replace(/\([^)]*\)/g, (m) => ' ' + m.slice(1, -1) + ' ')
@@ -61,7 +62,7 @@ export async function load() {
     d.i = i; d.fst = fold(d.st.join(' | ')); d.cst = new Set(d.st.map(canonSt)); d.cst.forEach((x) => STATES.add(x)); d.fnum = fold(d.num + ' ' + d.id); d.fau = fold(d.au || ''); d.codes = new Set([...d.v, ...d.nv]);
     d.themes = (d.th || []).map(([t, n, k]) => ({ name: (data.themes || [])[t][0], para: n, at: k, uhri: (data.uhri || [])[t] || null })); d.fth = fold(d.themes.map((t) => t.name).join(' | '));
     d.uhri = (d.uh || []).map(([i, n, k]) => ({ label: data.ul[i][0], group: data.ul[i][1] === 'g', para: n, at: k }));   // UHRI labels read in the document
-    const [a, b] = d.name.split(' v '); d.appTok = nameTokens((a || '') + ' ' + (NAME_ALIAS[d.num] || '')); d.respFold = fold(b || '');
+    const [a, b] = d.name.split(' v '); d.appTok = nameTokens((a || '') + ' ' + otherNames(d, data.names || {})); d.respFold = fold(b || '');
     BY_ID[d.id] = d;
     if (d.dec) (OPS_OF[d.dec] = OPS_OF[d.dec] || []).push(i);
     // numbers: '005/2013' (Court), '245/02' (Commission), 'req:001/2021' (advisory requests, which share the Court's numbering),
@@ -261,8 +262,10 @@ export function citation(d, row) {
 const AU = ["Algeria", "Angola", "Benin", "Botswana", "Burkina Faso", "Burundi", "Cameroon", "Cabo Verde", "Cape Verde", "Central African Republic", "Chad", "Comoros", "Congo", "Democratic Republic of the Congo", "Democratic Republic of Congo", "DRC", "DR Congo", "Côte d'Ivoire", "Côte d’Ivoire", "Cote d'Ivoire", "Cote d’Ivoire", "Ivory Coast", "Djibouti", "Egypt", "Equatorial Guinea", "Eritrea", "Eswatini", "Swaziland", "Ethiopia", "Gabon", "Gambia", "Ghana", "Guinea", "Guinea-Bissau", "Kenya", "Lesotho", "Liberia", "Libya", "Madagascar", "Malawi", "Mali", "Mauritania", "Mauritius", "Morocco", "Mozambique", "Namibia", "Niger", "Nigeria", "Rwanda", "Sahrawi Arab Democratic Republic", "São Tomé and Príncipe", "Sao Tome and Principe", "Senegal", "Seychelles", "Sierra Leone", "Somalia", "South Africa", "South Sudan", "Sudan", "Tanzania", "Togo", "Tunisia", "Uganda", "Zambia", "Zimbabwe"];
 const ST1 = "(?:[Tt]he\\s+)?(?:(?:United|Federal\\s+Democratic|Federal|Arab|Islamic|Democratic)\\s+)?(?:Republic\\s+of\\s+(?:[Tt]he\\s+)?|Kingdom\\s+of\\s+|State\\s+of\\s+)?(?:" + AU.slice().sort((a, b) => b.length - a.length).map(reEsc).join('|') + ")(?:\\s*\\(The\\))?";
 const RESP = `${ST1}(?:\\s*,\\s*${ST1})*(?:\\s+(?:and|&)\\s+${ST1})?`;
-const NTOK = "(?:\\p{Lu}[\\p{L}\\p{M}'’.\\-]*|\\(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*\\)|and|of|for|on|behalf|the|de|des|du|la|le|et|&|al|el|ben|bin|au|aux|en|Others|others)";
-const CASE_RE = new RegExp(`(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*(?:\\s+${NTOK})*?)\\s+v[s]?\\.?\\s+(${RESP})(?![\\p{L}])`, 'gu');
+const NTOK = "(?:\\p{Lu}[\\p{L}\\p{M}'’.\\-]*|\\(\\p{Lu}[\\p{L}\\p{M}'’.\\-]*\\)|and|of|for|on|behalf|the|de|des|du|la|le|et|&|al|el|ben|bin|au|aux|en|Others|others|peuples|libert[ée]s)";
+// a French name goes on before 'l'Homme': 'Blaise Ilboudo and Mouvement Burkinabè des Droits de l'Homme et des Peuples'
+const FR_ORG = /((?:\p{Lu}[\p{L}\p{M}'’.\-]*\s+)+(?:and|et|&)\s+(?:(?:the|le|la)\s+)?)?(?:Actions?|Association|Collectif|Comité|Commission|Fédération|Ligue|Mouvement|Movement|Organi[sz]ation|Rencontre|Réseau|Union)\s+(?:(?!Actions?|Association|Collectif|Comité|Commission|Fédération|Ligue|Mouvement|Movement|Organi[sz]ation|Rencontre|Réseau|Union)[\p{L}\p{M}\-]+\s+){0,7}[Dd]roits\s+[Dd]e\s+[Ll]['’]\s?$/u;
+const CASE_RE = new RegExp(`((?:\\p{Lu}|(?<=[Dd]roits\\s+[Dd]e\\s+[Ll]['’]\\s?)h(?=omme))[\\p{L}\\p{M}'’.\\-]*(?:\\s+${NTOK})*?)\\s+v[s]?\\.?\\s+(${RESP})(?![\\p{L}])`, 'gu');
 const COMM_RE = /\b(?:Communications?|Comms?\.|Comm\.)\s*(?:Nos?\.?\s*)?(\d{1,3}\s*\/\s*\d{2,4}(?:\s*(?:,|&|and|-|–)\s*\d{1,3}\s*\/\s*\d{2,4})*)/gi;
 const COURT_RE = /\b(?:Applications?|Apps?\.?|Requêtes?)\s*(?:Nos?\.?|N[°o]s?\.?)?\s*(\d{3}\s*\/\s*\d{4}(?:\s*(?:,|&|and)\s*\d{3}\s*\/\s*\d{4})*)/gi;
 const BARE_COURT = /(?<![\d/])(\d{3})\/((?:19|20)\d{2})(?![\d/])/g;
@@ -289,7 +292,7 @@ const fmtPins = (p) => (p.length > 1 && p.every((x, k) => !k || x === p[k - 1] +
 const numName = (n, kind) => (n.startsWith('req:') ? `request for an advisory opinion ${n.slice(4)}` : n.startsWith('acerwc:') ? `ACERWC communication No. ${n.slice(7)}`
   : `${kind === 'court' || n.split('/')[1].length === 4 ? 'application' : 'communication'} ${n}`);
 const SHORT_RE = /(\p{Lu}[\p{L}\p{M}'’-]+(?:\s+(?:and\s+Others|\p{Lu}[\p{L}\p{M}'’-]+))?)\s*(?:,\s*)?(?:cited\s+above|supra)/gu;
-const LEAD = new Set('in see also cf cf. the compare as and but thus moreover however similarly following unlike under per since notably likewise indeed further furthermore although while when where whereas before after this that these those then here judgment case decision communication e.g. i.e. for by on at from with to there it its their our his her a an'.split(' '));
+const LEAD = new Set('in see also cf cf. the compare as and but thus moreover however similarly following unlike under per since notably likewise indeed further furthermore although while when where whereas before after this that these those then here judgment case decision communication e.g. i.e. for by on at from with to there it its their our his her a an matter of'.split(' '));
 
 function nameScore(citedApp, d) {
   const t = nameTokens(citedApp); if (!t.length || !d.appTok.length) return 0;
@@ -316,8 +319,11 @@ function findCitations(text) {
   const anchors = [], numSpans = [];
   for (const m of text.matchAll(CASE_RE)) {
     const words = m[1].split(/\s+/); let cut = 0;
+    words.forEach((w, k) => { if (k < words.length - 1 && /^\p{L}{4,}\.$/u.test(w) && !/^(?:Prof|Messrs|Assoc)\.$/.test(w)) cut = k + 1; });  // '... of the Charter. Gozbert Henerico v Tanzania'
     while (cut < words.length - 1 && LEAD.has(words[cut].toLowerCase().replace(/[(),]/g, ''))) cut++;
     let app = words.slice(cut).join(' '), start = m.index + m[0].indexOf(app);
+    const org = /^homme\b/i.test(app) && FR_ORG.exec(text.slice(Math.max(0, start - 220, anchors.length && anchors[anchors.length - 1].end), start));
+    if (org) { const pre = org[0].replace(/^\S+\s+/, (w) => (LEAD.has(w.trim().toLowerCase()) ? '' : w)); app = pre + app; start -= pre.length; }
     const t1 = nameTokens(app);
     if (t1.length === 1 && (GENERIC_NAME.has(t1[0]) || statesIn(app).length)) {  // 'Africa', 'Kenya' after 'in': the name goes on before it ('... Development in Africa v Angola')
       const mm = /((?:\p{Lu}[\p{L}\p{M}'’.\-]*)(?:\s+(?:\p{Lu}[\p{L}\p{M}'’.\-]*|and|of|for|on|the|de|des|du|la|le|et|&|\([^)]{1,60}\)))*\s+in)\s+$/u.exec(text.slice(Math.max(0, start - 160), start));
@@ -349,6 +355,8 @@ function findCitations(text) {
     units.push({ start: a.start, end: a.end, app: a.app || null, resp: a.resp || null, nums: a.nums ? [...a.nums] : [], kind: a.type === 'name' ? null : a.type, short: a.key || null });
   }
   units.forEach((u, k) => {
+    const p = units[k - 1];  // the number right before the name: 'Communication 334/06 - X v Y'
+    u.after = p && p.nums.length && !p.app && u.app && !u.nums.length && /^[\s\-–—:,(]{0,6}$/.test(text.slice(p.end, u.start)) ? p.nums : [];
     const nextStart = k + 1 < units.length ? units[k + 1].start : text.length;
     let tail = text.slice(u.end, Math.min(nextStart, u.end + 180));
     const head = u.head || (u.nums.length && HEAD_RE.exec(tail) || [''])[0], from = u.head ? 0 : head.length;  // the full stop before 'Judgment of' does not end the citation
@@ -407,6 +415,10 @@ function quoteCheck(q, d, pins) {
 }
 const RANK = { bad: 5, warn: 4, amb: 3, out: 2, ok: 1 };
 const GENERIC_NAME = new Set('africa african human rights right people peoples international national institute center development justice law legal society'.split(' '));
+// the numbers of a case; '009/2011' and '011/2011' are one case, since an order bears both
+const ownNos = (d) => d.num.match(/\d+\/[\d/Com]+/g) || [d.num];
+const caseNos = (d) => ownNos(d).flatMap((n) => [n, ...(C.NUMIX[n] || []).flatMap((i) => ownNos(C.DOCS[i]))]);
+const oneCase = (c) => c.every((d) => caseNos(d).some((n) => caseNos(c[0]).includes(n)));
 function resolve(u, units, compareQuotes) {
   const msgs = []; let st = 'ok', cands = [];
   if (u.short) {
@@ -436,6 +448,8 @@ function resolve(u, units, compareQuotes) {
     const best = new Map(); for (const [d, s] of sc) best.set(d.num || d.id, Math.max(best.get(d.num || d.id) || 0, s));
     const top = Math.max(0, ...best.values());
     cands = [...sc.keys()].filter((d) => best.get(d.num || d.id) >= top - 0.15);
+    const byNo = [...sc.keys()].filter((d) => u.after.some((n) => caseNos(d).includes(n)));  // the case of the number, if the name fits it
+    if (byNo.length) cands = byNo;
     const subst = cands.filter((d) => !/withdrawn|struck out/i.test(d.t)); if (subst.length) cands = subst;
     const cs = statesIn(u.resp), all = cands.filter((d) => { const h = new Set([...d.st, d.name.split(' v ')[1] || ''].flatMap(statesIn)); return cs.every((s) => h.has(s)); });
     if (all.length) cands = all;
@@ -444,13 +458,21 @@ function resolve(u, units, compareQuotes) {
   let c = cands.slice();
   const opinion = u.kw && /opinion/i.test(u.kw);
   const f1 = c.filter((d) => opinion ? d.kind === 'opinion' : d.kind === 'decision'); if (f1.length) c = f1;
-  if (u.date) { const f = c.filter((d) => d.d === u.date); if (f.length) c = f; else if (c.length) { if (RANK[st] < RANK.warn) st = 'warn'; msgs.push(`no decision of ${u.date} in this case; the dates here are ${[...new Set(c.map((d) => d.d || d.y))].join(', ')}`); } }
+  if (u.date) { const f = c.filter((d) => (d.d ? d.d === u.date : d.y === +u.date.slice(0, 4))); if (f.length) c = f; else if (c.length) { if (RANK[st] < RANK.warn) st = 'warn'; msgs.push(`no decision of ${u.date} in this case; the dates here are ${[...new Set(c.map((d) => d.d || d.y))].join(', ')}`); } }
   else if (u.year) { const f = c.filter((d) => d.y === u.year); if (f.length) c = f; else if (u.said && c.length) { if (RANK[st] < RANK.warn) st = 'warn'; msgs.push(`no decision of ${u.said} in this case; the dates here are ${[...new Set(c.map((d) => d.d || d.y))].join(', ')}`); } }
   if (u.kw && !opinion) { const f = c.filter((d) => fold(d.t).includes(fold(u.kw).replace(/s$/, ''))); if (f.length) c = f; }
   if (c.length > 1 && u.pins.length) { const f = c.filter((d) => { for (let i = d.s; i < d.s + d.c; i++) if (u.pins.includes(C.PARAS[i][1])) return true; return false; }); if (f.length) c = f; }
   if (c.length > 1 && u.quotes) { const f = c.filter((d) => { const r = quoteCheck(u.quotes[0], d, []); return r && r.st !== 'bad'; }); if (f.length) c = f; }
-  if (c.length > 1) { const merits = c.filter((d) => /merits/i.test(d.t)); if (merits.length === 1 && !u.kw) { c = merits; msgs.push('several decisions in this case; taken as the decision on the merits'); } }
-  if (c.length > 1) return { st: 'amb', msgs: [`${c.length} decisions match; add the date or the kind of decision`, ...msgs], cands: c };
+  // a name of several cases: the one that the text cites elsewhere by this name and its number
+  if (!u.nums.length && !oneCase(c)) {
+    const f = c.filter((d) => units.some((x) => x.app && [...x.nums, ...x.after].some((n) => caseNos(d).includes(n)) && nameScore(x.app, d) >= 0.6));
+    if (f.length && oneCase(f)) { c = f; msgs.push(`several cases of this name; taken as ${f[0].num}, cited with its number in this text`); }
+  }
+  // one decision in several files (its language versions, a joint judgment kept under both numbers): the one whose name is cited, in English if there is one
+  const rank = new Map(c.map((d) => [d, (u.app ? nameScore(u.app, d) : 0) + (d.lang === 'en' ? 0.01 : 0)]));
+  c = c.filter((d, i) => !c.some((e, j) => j !== i && e.t === d.t && e.c === d.c && (e.d || e.y) === (d.d || d.y) && oneCase([d, e]) && (rank.get(e) - rank.get(d) || i - j) > 0));
+  if (c.length > 1) { const merits = c.filter((d) => /merits/i.test(d.t)); if (merits.length === 1 && !u.kw && oneCase(c)) { c = merits; msgs.push('several decisions in this case; taken as the decision on the merits'); } }
+  if (c.length > 1) return { st: 'amb', msgs: [`${c.length} decisions match; add the ${oneCase(c) ? '' : 'number, the '}date or the kind of decision`, ...msgs], cands: c };
   if (!c.length) return { st: 'bad', msgs: ['no decision matches'], cands: [] };
   const d = c[0]; u.doc = d;
   const out = { st, msgs, cands: c, doc: d };
