@@ -305,6 +305,13 @@ function stateOk(citedResp, d) {
   return statesIn(citedResp).some((s) => have.has(s));
 }
 
+// '(ACHPR 1995)', or else '(1995)' or '[1995]' close to the case; not the year of a law report's volume, '(2001) AHRLR 75', or of an activity report
+const VOL_YEAR = /[(\[](?:19|20)\d{2}[)\]](?=\s*(?:AHRLR|RADH)\b)/g;
+const BODY_YEAR = /\((?:ACHPR|ACmHPR|ACtHPR|AfCHPR|ACHR|CADHP|ACERWC),?\s*((?:19|20)\d{2})\)/;
+function saidYear(tail) {
+  const t = tail.replace(VOL_YEAR, ''), m = BODY_YEAR.exec(t) || /[(\[]((?:19|20)\d{2})[)\]]/.exec(t);
+  return m && m.index < 60 && !/report|rapport/i.test(t.slice(0, m.index)) ? +m[1] : null;
+}
 function findCitations(text) {
   const anchors = [], numSpans = [];
   for (const m of text.matchAll(CASE_RE)) {
@@ -349,7 +356,7 @@ function findCitations(text) {
     u.end2 = u.end + tail.length;
     const pin = PIN_RE.exec(tail);
     let last = from;
-    for (const re of [PIN_RE, DATE_RE,
+    for (const re of [PIN_RE, DATE_RE, BODY_YEAR,
       /\(\d{4}\)/, /\b(?:provisional measures|reparations?|merits|admissibility|jurisdiction|review|interpretation|(?:separate|dissenting) opinion)\b/i]) {
       const mm = re.exec(tail); if (mm && mm.index < 120) last = Math.max(last, mm.index + mm[0].length);
     }
@@ -357,7 +364,8 @@ function findCitations(text) {
     parsePins(u, pin && pin[1]);
     const dm = DATE_RE.exec(head) || DATE_RE.exec(tail);
     u.date = dm ? isoDate(dm) : null;
-    const ym = /\((\d{4})\)|\b(?:19|20)\d{2}\b/.exec(tail.replace(/\d{3}\/\d{4}/g, '')); u.year = u.date ? +u.date.slice(0, 4) : ym ? +(ym[1] || ym[0]) : null;
+    u.said = u.date ? null : saidYear(tail);  // the year given as that of the decision; any other year only helps to choose
+    const ym = /\((\d{4})\)|\b(?:19|20)\d{2}\b/.exec(tail.replace(/\d{3}\/\d{4}/g, '').replace(VOL_YEAR, '')); u.year = u.date ? +u.date.slice(0, 4) : u.said || (ym ? +(ym[1] || ym[0]) : null);
     const kindIn = (s) => (/(provisional measures)/i.exec(s) || /(reparations?)/i.exec(s) || /(merits)/i.exec(s) || /(admissibility|jurisdiction)/i.exec(s) || /(review|interpretation)/i.exec(s) || /(separate|dissenting) opinion/i.exec(s) || [])[1] || null;
     u.kw = kindIn(head) || kindIn(tail);
   });
@@ -437,7 +445,7 @@ function resolve(u, units, compareQuotes) {
   const opinion = u.kw && /opinion/i.test(u.kw);
   const f1 = c.filter((d) => opinion ? d.kind === 'opinion' : d.kind === 'decision'); if (f1.length) c = f1;
   if (u.date) { const f = c.filter((d) => d.d === u.date); if (f.length) c = f; else if (c.length) { if (RANK[st] < RANK.warn) st = 'warn'; msgs.push(`no decision of ${u.date} in this case; the dates here are ${[...new Set(c.map((d) => d.d || d.y))].join(', ')}`); } }
-  else if (u.year) { const f = c.filter((d) => d.y === u.year); if (f.length) c = f; }
+  else if (u.year) { const f = c.filter((d) => d.y === u.year); if (f.length) c = f; else if (u.said && c.length) { if (RANK[st] < RANK.warn) st = 'warn'; msgs.push(`no decision of ${u.said} in this case; the dates here are ${[...new Set(c.map((d) => d.d || d.y))].join(', ')}`); } }
   if (u.kw && !opinion) { const f = c.filter((d) => fold(d.t).includes(fold(u.kw).replace(/s$/, ''))); if (f.length) c = f; }
   if (c.length > 1 && u.pins.length) { const f = c.filter((d) => { for (let i = d.s; i < d.s + d.c; i++) if (u.pins.includes(C.PARAS[i][1])) return true; return false; }); if (f.length) c = f; }
   if (c.length > 1 && u.quotes) { const f = c.filter((d) => { const r = quoteCheck(u.quotes[0], d, []); return r && r.st !== 'bad'; }); if (f.length) c = f; }

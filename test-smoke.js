@@ -31,6 +31,9 @@ const calls = [
   // the date after the number decides which judgment of the case is meant, and the name after the date is the same citation
   ['banjul_check', { text: 'Application No. 007/2013. Judgment of 4/07/2019 (Reparations), Mohamed Abubakari v. United Republic of Tanzania, § 21.' }, /^1 citations: 1 ok[^]*judgment \(reparations\) of 4 July 2019/],
   ['banjul_check', { text: 'Application No. 006/2013. Judgment of 04/06/19 (Reparations), Wilfred Onyango Nganyi and Others v. Tanzania.' }, /no decision of 2019-06-04 in this case/],
+  // the year given for the decision: a wrong one is flagged; the year of a law report's volume is not one
+  ['banjul_check', { text: 'SERAC v Nigeria (2007), para 44.' }, /^1 citations: 0 ok, 1 to check[^]*no decision of 2007 in this case; the dates here are 2001/],
+  ['banjul_check', { text: 'Media Rights Agenda v Nigeria (2000) AHRLR 200 (ACHPR 1998), para 54.' }, /^1 citations: 1 ok[^]*\(1998\)/],
 ];
 let failed = 0;
 for (const [name, args, want] of calls) {
