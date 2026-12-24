@@ -10,7 +10,7 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { C, ready, search, parse, citation, checkText, dtext, BODY, DATA_BASE } from './engine.js';
+import { C, ready, search, parse, citation, checkText, dtext, notesOf, fnHits, BODY, DATA_BASE } from './engine.js';
 import { ask } from './ask.js';
 
 // a search scans every paragraph once per word, and Node runs one request at a time: a query of hundreds of words
@@ -82,7 +82,7 @@ export function buildServer() {
   server.registerTool('banjul_search', {
     title: 'Search the African Commission, Court and ACERWC (paragraph level)',
     description: SOURCE_NOTE +
-      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph; "exact phrase"; OR between alternatives; NOT word or -word (also NOT or - before state:, case:, judge:, cites:, theme:); prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya (a whole name: state:Niger is not Nigeria), case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (documents citing a decision, a general comment, guidelines or a resolution), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
+      'Full-text search over paragraphs. Query syntax as on the website: words must all appear in one paragraph (its footnotes included); "exact phrase"; OR between alternatives; NOT word or -word (also NOT or - before state:, case:, judge:, cites:, theme:); prefix* (at least 3 letters); field operators violation:7, nonviolation:2, article:7, alleged:7 (Charter; other instruments as violation:ICCPR-14), state:Kenya (a whole name: state:Niger is not Nigeria), case:245/02 or case:005/2013, judge:"Ben Achour" (separate opinions by a judge), cites:155/96 or cites:"Alex Thomas" or cites:"Robben Island" (documents citing a decision, a general comment, guidelines or a resolution), theme:"death penalty" (decisions with a theme), year:2015-2020, body:court (or commission, acerwc). Accents and capitals are ignored. An empty query lists decisions (newest first) matching the filters. Returns, for each hit, a citation with the paragraph number, the VERBATIM paragraph, the decision metadata and findings, the doc_id for banjul_get_decision, and links to the PDF page and to the website.',
     inputSchema: {
       query: z.string().default('').describe('e.g. "free legal assistance" violation:7, indigen* "ancestral land", expulsion state:Angola. At most 500 characters and 20 words or phrases.'),
       group: z.enum(['decision', 'paragraph']).default('paragraph').describe('paragraph = best paragraphs across decisions; decision = one entry per decision with its best paragraphs.'),
@@ -120,6 +120,7 @@ export function buildServer() {
         for (const h of hs) {
           const row = C.PARAS[h.i], head = C.HEADS[row[3]];
           L.push(`— ${where(row)}${head ? ` [section: ${head}]` : ''}${d.op >= 0 && h.i >= d.s + d.op && h.i < d.s + (d.oz || d.c) ? ' [operative part]' : ''}: ${row[4]}`);
+          fnHits(h.i, r.P).forEach(([n, t]) => L.push(`   footnote ${n}: ${t}`));
         }
         L.push(`[doc_id: ${d.id} · ${C.PARAS[hs[0].i][2] === 0 ? `web page: ${d.url}` : `PDF page ${C.PARAS[hs[0].i][2]}: ${pdf(d, C.PARAS[hs[0].i][2])}`} · ${app(d)}]`, '');
       });
@@ -154,12 +155,14 @@ export function buildServer() {
       const ops = (C.OPS_OF[d.id] || []).map((i) => C.DOCS[i]);
       if (ops.length) L.push(`Separate opinions: ${ops.map((o) => `${o.au || o.t} (doc_id ${o.id})`).join('; ')}`);
       const lab = (o, k) => { const row = C.PARAS[o.s + k]; return row ? (row[1] != null ? `para ${row[1]}` : `p. ${row[2]}`) : ''; };
+      // an entry: [document, positions, those where the citation is in a footnote, those where it is in the text]
+      const labs = (o, [, ks, f, t]) => ks.map((k) => lab(o, k) + (f && f.includes(k) ? (t.includes(k) ? ' (text and footnote)' : ' (footnote)') : '')).join(', ');
       const short = (o) => `${o.name}, ${o.t.toLowerCase()}${o.y ? ', ' + o.y : ''} (doc_id ${o.id})`;
       const instr = (k) => k === 'soft' || k === 'res';
       const cd = (d.ct || []).filter(([b]) => !instr(C.DOCS[b].kind)), cs = (d.ct || []).filter(([b]) => instr(C.DOCS[b].kind));
-      if (cd.length) L.push(`Cites ${cd.length} decision(s) of the Commission or the Court (found automatically): ${cd.slice(0, 40).map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}${cd.length > 40 ? '; …' : ''}`);
-      if (cs.length) L.push(`Cites ${cs.length} general comment(s), guidelines or resolutions (found automatically): ${cs.map(([b, ks]) => `${short(C.DOCS[b])} in ${ks.map((k) => lab(d, k)).join(', ')}`).join('; ')}`);
-      const law = (k) => k === 'decision' || k === 'opinion', by = (arr, what) => { if (arr.length) L.push(`Cited by ${arr.length} ${what} (found automatically): ${arr.slice(0, 40).map(([a, ks]) => `${short(C.DOCS[a])} at ${ks.map((k) => lab(C.DOCS[a], k)).join(', ')}`).join('; ')}${arr.length > 40 ? '; …' : ''}`); };
+      if (cd.length) L.push(`Cites ${cd.length} decision(s) of the Commission or the Court (found automatically): ${cd.slice(0, 40).map((e) => `${short(C.DOCS[e[0]])} in ${labs(d, e)}`).join('; ')}${cd.length > 40 ? '; …' : ''}`);
+      if (cs.length) L.push(`Cites ${cs.length} general comment(s), guidelines or resolutions (found automatically): ${cs.map((e) => `${short(C.DOCS[e[0]])} in ${labs(d, e)}`).join('; ')}`);
+      const law = (k) => k === 'decision' || k === 'opinion', by = (arr, what) => { if (arr.length) L.push(`Cited by ${arr.length} ${what} (found automatically): ${arr.slice(0, 40).map((e) => `${short(C.DOCS[e[0]])} at ${labs(C.DOCS[e[0]], e)}`).join('; ')}${arr.length > 40 ? '; …' : ''}`); };
       by((d.cb || []).filter(([a]) => law(C.DOCS[a].kind)), 'decision(s) and separate opinion(s)');
       by((d.cb || []).filter(([a]) => !law(C.DOCS[a].kind)), 'resolution(s) and other document(s)');
       L.push(`PDF: ${d.url} · website: ${app(d)} · text from ${d.src === 'ocr' ? 'OCR of a scan' : "the PDF's text layer"}`, '');
@@ -180,7 +183,7 @@ export function buildServer() {
         if (d.op >= 0 && i === d.s + d.op) L.push('--- operative part ---');
         if (row[3] && row[3] !== lastHead) { L.push(`[section: ${C.HEADS[row[3]]}]`); lastHead = row[3]; }
         L.push(`${where(row)}${row[2] === 0 ? '' : ` (PDF p. ${row[2]})`}: ${row[4]}`);
-        if (row[5]) [...new Map(row[5].map((x) => [x[1], x[2]]))].forEach(([n, t]) => L.push(`   footnote ${n}: ${t}`));
+        notesOf(row).forEach(([n, t]) => L.push(`   footnote ${n}: ${t}`));
       }
       if (off && !shown.length) L.push(`No paragraphs after offset ${off}: the selection has ${rows.length}.`);
       if (rows.length > off + shown.length) L.push('', `${rows.length - off - shown.length} more paragraphs: call again with the same arguments and offset = ${off + shown.length}.`);

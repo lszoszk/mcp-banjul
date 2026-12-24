@@ -12,7 +12,7 @@ import http from 'node:http';
 export const DATA_BASE = (process.env.DATA_BASE || 'https://lszoszk.github.io/african-charter-researcher/').replace(/\/?$/, '/');
 const REFRESH_MS = Number(process.env.REFRESH_HOURS || 6) * 3600 * 1000;
 
-export const C = { DOCS: [], HEADS: [], INFO: {}, KNOWN: {}, PARAS: [], FOLD: [], BY_ID: {}, NUMIX: {}, OPS_OF: {}, loadedAt: null };
+export const C = { DOCS: [], HEADS: [], INFO: {}, KNOWN: {}, PARAS: [], FOLD: [], FNOTES: [], BY_ID: {}, NUMIX: {}, OPS_OF: {}, loadedAt: null };
 
 function getJson(url) {
   const lib = url.startsWith('https:') ? https : http;
@@ -50,10 +50,10 @@ const nameTokens = (s) => fold(s).replace(/democratic republic of (?:the )?congo
 
 export async function load() {
   const data = await getJson(DATA_BASE + 'docs.json');
-  const PARAS = new Array(data.info.paras), FOLD = new Array(data.info.paras);
+  const PARAS = new Array(data.info.paras), FOLD = new Array(data.info.paras), FNOTES = [];  // FNOTES: the footnotes of a paragraph, folded, searched with its text
   for (const sh of data.info.shards) {
     const js = await getJson(DATA_BASE + sh.f);
-    js.rows.forEach((row, k) => { PARAS[js.start + k] = row; FOLD[js.start + k] = fold(row[4]); });
+    js.rows.forEach((row, k) => { PARAS[js.start + k] = row; FOLD[js.start + k] = fold(row[4]); if (row[5]) FNOTES[js.start + k] = notesOf(row).map(([, t]) => fold(t)); });
   }
   const DOCS = data.docs;
   const BY_ID = {}, NUMIX = {}, OPS_OF = {}, STATES = new Set();
@@ -72,7 +72,7 @@ export async function load() {
     });
   });
   DOCS.forEach((d) => { d.ncb = (d.cb || []).length; d.fct = fold((d.ct || []).map(([b]) => DOCS[b].num + ' ' + DOCS[b].name).join(' | ')); });
-  Object.assign(C, { DOCS, STATES, THEMES: data.themes || [], UHRI: data.uhri || [], UC: data.uc || {}, HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
+  Object.assign(C, { DOCS, STATES, THEMES: data.themes || [], UHRI: data.uhri || [], UC: data.uc || {}, HEADS: data.heads, INFO: data.info, KNOWN: data.known || {}, PARAS, FOLD, FNOTES, BY_ID, NUMIX, OPS_OF, loadedAt: new Date() });
   return C;
 }
 
@@ -193,6 +193,16 @@ export function docPass(d, F, P) {
   return true;
 }
 const countMatches = (re, s) => { re.lastIndex = 0; let n = 0; while (re.exec(s) && n < 6) n++; return n; };
+const inNotes = (re, i) => (C.FNOTES[i] ? C.FNOTES[i].reduce((n, f) => n + countMatches(re, f), 0) : 0);
+// matches of a clause in the text of a paragraph or, if it has none, in its footnotes, where a match counts half
+const clauseCount = (cl, i) => { const sum = (n) => cl.reduce((c, t) => c + n(t.re) * (t.phrase ? 2 : 1), 0); return sum((re) => countMatches(re, C.FOLD[i])) || sum((re) => inNotes(re, i)) / 2; };
+export const notesOf = (row) => [...new Map((row[5] || []).map(([, n, t]) => [n, t]))];  // [[n, note], ...], a note with two markers once
+// the footnotes with the searched words that the text of the paragraph does not have
+export function fnHits(i, P) {
+  if (!C.FNOTES[i]) return [];
+  const miss = P.clauses.filter((cl) => !cl.some((t) => countMatches(t.re, C.FOLD[i]))).flat();
+  return notesOf(C.PARAS[i]).filter((_, k) => miss.some((t) => countMatches(t.re, C.FNOTES[i][k])));
+}
 
 export function search(query, F, sort) {
   const P = parse(query || '');
@@ -209,10 +219,10 @@ export function search(query, F, sort) {
     for (let i = from; i < d.s + (F.operative_only && d.oz || d.c); i++) {  // oz: a dissenting opinion follows the operative part
       const f = C.FOLD[i];
       let ok = true, score = 0;
-      for (const t of P.nots) { t.re.lastIndex = 0; if (t.re.test(f)) { ok = false; break; } }
+      for (const t of P.nots) if (countMatches(t.re, f) || inNotes(t.re, i)) { ok = false; break; }
       if (!ok) continue;
       for (const cl of P.clauses) {
-        let c = 0; for (const t of cl) c += countMatches(t.re, f) * (t.phrase ? 2 : 1);
+        const c = clauseCount(cl, i);
         if (!c) { ok = false; break; }
         score += Math.min(c, 6);
       }
